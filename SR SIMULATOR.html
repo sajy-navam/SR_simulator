@@ -1,0 +1,2341 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SR 3D SIMULATOR – (sélecteur actif + raccourcis orientation + espacement + masque Étape 3 en multi)</title>
+  <style>
+    :root{ --bg:#0f172a; --panel:#111827; --border:#1f2937; --ink:#e5e7eb; --muted:#94a3b8; --sideW: 380px; --fieldH:44px; --vGap:10px; }
+    html,body{height:100%}
+    body{margin:0;font-family:Segoe UI,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);} 
+    .wrap{display:grid;grid-template-columns:var(--sideW) 1fr;min-height:100vh}
+    .left{ background:var(--panel);border-right:1px solid #334155; padding:20px 10px;overflow:auto; }
+    .left h1{font-size:10px;margin:6px 0 6px}
+    .left h2{ font-size:13px;color:#93c5fd;margin:10px 0 10px; text-transform:uppercase;letter-spacing:.08em }
+    .left label{display:block;font-size:13px;color:#cbd5e1;margin:6px 0 6px}
+    .left input:not([type="checkbox"]),.left select{ width:calc(var(--sideW) - 40px);height:var(--fieldH);font-size:15px; padding:10px 12px;border-radius:10px;border:1px solid #334155; background:#0b1220;color:var(--ink);box-sizing:border-box; outline:none; }
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(260px,1fr));gap:12px;align-items:end}
+    .grid > div{min-width:340px}
+    .btn{display:inline-flex;align-items:center;margin-top:12px;padding:12px 14px;border-radius:10px;border:1px solid #334155;background:#2563eb;color:#fff;font-weight:600;cursor:pointer}
+    .row-btns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}
+    .btn-mini{padding:6px 10px;border-radius:8px;border:1px solid #334155;background:#1f2937;color:#e5e7eb;cursor:pointer}
+    .btn-mini.blue{background:#0ea5e9}
+    .kpi{margin-top:8px;font-size:12px;color:#cbd5e1}
+    .notice{font-size:11px;color:var(--muted);margin-top:8px}
+    fieldset.group{ margin-top:14px;border:1px solid #334155;border-radius:12px;padding:10px; }
+    fieldset.group legend{font-size:12px;color:#a3e635;padding:0 6px}
+    #rendererContainer{position:absolute;inset:0}
+    .right{position:relative;min-height:100vh}
+    
+    
+
+    /* Empiler U puis V dans la section "Position du code" du panneau de droite */
+
+    #panelControls #codePosition .grid{
+  
+      grid-template-columns: 1fr;   /* une seule colonne → V passe sous U */
+  
+      gap: 8px;
+
+    }
+
+    #panelControls #codePosition .grid > div{
+  
+      min-width: unset;              /* annule le min-width:340px global */
+
+    }
+
+    #panelControls{  position:static;width:340px;overflow:visible;z-index:5; background:rgba(17,24,39,.95);border:1px solid #334155;border-radius:12px;padding:12px;backdrop-filter: blur(4px); margin:12px 12px 12px auto }
+    #panelControls h3{margin:0 0 8px 0;font-size:13px;color:#a3e635;text-transform:uppercase;letter-spacing:.08em}
+    .row-sld{display:grid;grid-template-columns:28px 1fr 56px;align-items:center;gap: 14px;}
+    .row-sld input[type=range]{width:100%}
+    .row-sld .unit{font-size:11px;color:#e2e8f0}
+    .small{font-size:11px;color:var(--muted)}
+    .panel-kpi{margin-top:12px;padding:10px 12px;border:1px solid #334155;border-radius:10px;background:rgba(11,18,32,.9);color:#e5e7eb;font-size:13px;}
+    .kpi-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
+    .kpi-lab{color:#94a3b8}
+    .kpi-val{color:#e2e8f0;font-weight:600}
+    .kpi-status.ok{color:#22c55e;font-weight:700}
+    .kpi-status.ko{color:#ef4444;font-weight:700}
+    .code-block{border:1px dashed #334155;border-radius:10px;padding:10px;margin-top:10px; max-width: 320px;width: 100%}
+    
+
+  .code-block.active{border:2px solid #22c55e; background:rgba(34,197,94,0.08); box-shadow:0 0 0 2px rgba(34,197,94,.25) inset}
+
+.code-block h4{margin:0 0 6px 0;font-size:12px;color:#eab308;letter-spacing:.05em}
+    .inline{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    @media (max-width: 200px){ .inline{grid-template-columns:1fr} }
+  /* Réduction des champs dans les blocs multi-code */
+
+  .code-block select,
+
+  .code-block input[type="text"],
+
+  .code-block input[type="number"] {
+
+    width: 340px;        /* largeur réduite */
+
+    max-width: 100%;
+
+  }
+
+
+
+  /* Optionnel : rétrécir aussi les boutons d’orientation */
+
+  .code-block .row-btns button {
+
+    min-width: 48px;
+
+    padding: 4px 8px;
+
+  }
+    /* --- Collapsible left panel --- */
+    .wrap{ transition: grid-template-columns .25s ease; }
+    .left{ transition: padding .25s ease, border-right-color .25s ease, width .25s ease; }
+    body.lp-collapsed .wrap{ grid-template-columns: 0 1fr; }
+    body.lp-collapsed .left{ padding:0; border-right-color: transparent; width:0; overflow:hidden; }
+    .toggle-left-btn{ position:fixed; top:12px; left:12px; z-index:10; background:#0ea5e9; color:#fff; border:1px solid #334155; border-radius:10px; padding:10px 12px; font-weight:700; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,.25);} 
+    .toggle-left-btn span.state-on{display:inline}
+    body.lp-collapsed .toggle-left-btn span.state-on{display:none}
+    .toggle-left-btn span.state-off{display:none}
+    body.lp-collapsed .toggle-left-btn span.state-off{display:inline}
+
+  
+    /* --- Collapsible right panel (sliders) --- */
+    .right{ transition: padding .25s ease; }
+    #panelControls{ transition: transform .25s ease, opacity .25s ease; }
+    
+    /* Optional: hide the Recentrer camera button too when collapsed */
+    
+
+    .toggle-right-btn{
+      position:fixed; top:12px; right:12px; z-index:10;
+      background:#10b981; color:#0b1220; border:1px solid #334155; border-radius:10px;
+      padding:10px 12px; font-weight:700; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,.25);
+    }
+    .toggle-right-btn span.state-on{display:inline}
+    body.rp-collapsed .toggle-right-btn span.state-on{display:none}
+    .toggle-right-btn span.state-off{display:none}
+    body.rp-collapsed .toggle-right-btn span.state-off{display:inline}
+
+  
+    /* Layout tweaks for widened, no-internal-scroll panels */
+    html, body { overflow:auto; }
+    .right{ position:relative; padding-bottom:24px; }
+  
+/* === Fullscreen 3D when BOTH side panels are hidden === */
+body.lp-collapsed.rp-collapsed #rendererContainer{ position:fixed; inset:0; z-index:0; }
+
+body.lp-collapsed.rp-collapsed #btnReframe{ position:fixed; right:16px; bottom:16px; z-index:2; }
+
+/* Export PDF button */
+#btnExportPDF{ position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:11;
+  background:#a855f7; color:#fff; border:1px solid #6b21a8; border-radius:10px; padding:10px 14px; font-weight:700; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,.25); }
+#btnExportPDF:hover{ filter:brightness(1.05); }
+
+
+/* === Always-fullscreen 3D and overlay panels (both sides) === */
+#rendererContainer{ position:fixed; inset:0; z-index:0; }
+.left{ position:relative; z-index:2; }
+#panelControls{ position:static; right:auto; left:auto; top:auto; z-index:auto; width:340px; max-height:none; height:auto; overflow:visible; margin:12px 12px 12px auto; box-shadow:0 10px 30px rgba(0,0,0,.35); background: rgba(17,24,39,.95); border:1px solid #334155; border-radius:12px; padding:12px; backdrop-filter: blur(4px);}
+#panelControls{ transition: none; }
+
+.legend, #btnReframe{ position:fixed; z-index:2; }
+.legend{ left:12px; bottom:12px; }
+#btnReframe{ right:16px; bottom:16px; }
+html, body{ height:100%; }
+
+
+/* PanelControls header with inline toggle */
+#panelControls .pc-header{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px 0; }
+#panelControls .pc-header h3{ margin:0; }
+#panelControls .pc-toggle{ padding:6px 10px; border-radius:8px; border:1px solid #334155; background:#1f2937; color:#e5e7eb; cursor:pointer; font-weight:700; }
+/* Icon logic: ❌ when visible (click to hide), ◀ when hidden (click to show) */
+body.rp-collapsed #panelControls .pc-toggle{ }
+body:not(.rp-collapsed) #panelControls .pc-toggle::after{ content:''; }
+/* We'll switch innerText via JS for better accessibility */
+
+
+/* Floating reveal tab for right panel */
+#btnRevealRight{ display:none; }
+body.rp-collapsed #btnRevealRight{ display:block; }
+
+
+
+/* Floating reveal tab for right panel (outside of #panelControls) */
+#btnRevealRight{ display:none; }
+body.rp-collapsed #btnRevealRight{ display:block; }
+
+
+/* Reveal tab: centered vertically at right edge; visible only when rp-collapsed */
+#btnRevealRight{ display:none !important; }
+body.rp-collapsed #btnRevealRight{ display:block !important; }
+
+
+/* Top action bar: Export PDF (center) + Recentrer (to its right) */
+#btnExportPDF{ position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:11; }
+#btnReframe{ position:fixed; top:12px; left:calc(50% + 160px); transform:none; z-index:11; background:#0ea5e9; }
+/* On small screens, stack under export */
+@media (max-width: 680px){
+  #btnReframe{ top:56px; left:50%; transform:translateX(-50%); }
+}
+
+
+#topActions{ position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:20; display:flex; align-items:center; gap:12px; padding:6px 8px; border-radius:12px; background:rgba(11,18,32,.55); border:1px solid #334155; backdrop-filter: blur(4px); }
+#topActions #btnExportPDF{ background:#a855f7; color:#fff; border:1px solid #6b21a8; border-radius:10px; padding:10px 14px; font-weight:700; cursor:pointer; }
+#topActions #btnExportPDF:hover{ filter:brightness(1.05); }
+#topActions #btnReframe{ background:#0ea5e9; color:#fff; border:1px solid #155e75; border-radius:10px; padding:10px 14px; font-weight:700; cursor:pointer; }
+#topActions button{ display:inline-flex; align-items:center; gap:8px; white-space:nowrap; width:auto; }
+#btnReframe{ position:static !important; left:auto !important; top:auto !important; transform:none !important; z-index:auto !important; }
+#btnExportPDF{ position:static !important; left:auto !important; top:auto !important; transform:none !important; z-index:auto !important; }
+@media (max-width: 680px){ #topActions{ top:10px; } }
+
+
+/* --- Align Export & Recentrer buttons perfectly --- */
+#topActions button{
+  display:inline-flex; align-items:center; justify-content:center;
+  gap:8px; white-space:nowrap; width:auto;
+  height:40px; line-height:40px; padding:0 16px; font-weight:700;
+  border-radius:12px;
+}
+#topActions #btnExportPDF, #topActions #btnReframe{ line-height:40px; }
+/* Normalize emoji/icon size/baseline */
+#topActions button::first-letter{ line-height:40px; }
+
+
+/* --- Strict alignment for top action buttons --- */
+#topActions button{
+  display:inline-flex; align-items:center; justify-content:center;
+  gap:8px; box-sizing:border-box; margin:0; text-decoration:none;
+  height:44px; padding:0 16px; border-radius:12px; font-weight:700; font-size:14px; line-height:1;
+}
+#topActions #btnExportPDF{ background:#a855f7; color:#fff; border:1px solid #6b21a8; }
+#topActions #btnReframe{ background:#0ea5e9; color:#fff; border:1px solid #155e75; }
+#topActions .icon{ display:inline-block; font-size:16px; line-height:1; }
+#topActions .lbl{ display:inline-block; line-height:1; }
+
+
+/* --- Left panel inline header + toggle --- */
+.lp-header{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px 0; }
+.lp-header h2{ margin:0; font-size:13px; color:#93c5fd; text-transform:uppercase; letter-spacing:.08em; }
+.lp-toggle{ padding:6px 10px; border-radius:8px; border:1px solid #334155; background:#1f2937; color:#e5e7eb; cursor:pointer; font-weight:700; }
+/* Reveal tab for left panel */
+#btnRevealLeft{ display:none !important; }
+body.lp-collapsed #btnRevealLeft{ display:block !important; }
+
+
+/* Ensure left reveal always visible when left panel is collapsed */
+#btnRevealLeft{ display:none !important; position:fixed !important; top:50% !important; transform:translateY(-50%) !important; left:10px !important; z-index:9999 !important; }
+body.lp-collapsed #btnRevealLeft{ display:block !important; }
+
+
+/* --- FINAL: Collapse behavior for left panel --- */
+body.lp-collapsed .wrap{ grid-template-columns: 0 1fr !important; }
+body.lp-collapsed .left{ padding:0 !important; border-right-color: transparent !important; width:0 !important; overflow:hidden !important; }
+
+
+/* Always show the legend above the 3D canvas */
+.legend{ position:fixed !important; left:12px !important; bottom:12px !important; z-index:10000 !important; background:rgba(17,24,39,.92); border:1px solid #334155; padding:10px; border-radius:8px; font-size:12px }
+
+
+/* === Legend positioning relative to left panel === */
+/* When left panel is visible: stick the legend just to the right of the panel */
+body:not(.lp-collapsed) .legend{
+  left: calc(var(--sideW) + 24px) !important; /* side panel width + margin */
+  bottom: 12px !important;
+}
+/* When left panel is hidden: move legend to the far-left edge */
+body.lp-collapsed .legend{
+  left: 12px !important;
+  bottom: 12px !important;
+}
+
+
+:root{ --topBarH: 40px; }
+#panelControls{ top: calc(var(--topBarH)) !important; }
+
+/* Hide right panel when rp-collapsed */
+body.rp-collapsed #panelControls{ display:none !important; }
+</style>
+</head>
+<body>
+  
+<div id="topActions" role="toolbar" aria-label="Actions 3D">
+  <button id="btnExportPDF" title="Exporter en PDF"><span class="icon">📄</span><span class="lbl">Export PDF</span></button>
+  <button id="btnReframe" class="btn" title="Recentrer la caméra"><span class="icon">📷</span><span class="lbl">Recentrer la caméra</span></button>
+</div>
+
+<div class="wrap">
+    <div class="left">
+  <div class="lp-header"><h2>SR 3D SIMULATO </h2><button id="btnToggleLeftInline" class="btn-mini lp-toggle" title="Masquer paramètres">❌</button></div>
+      <h1>📐 PARAMETRES</h1>
+      <div class="notice">Servez depuis <b>http://localhost</b> (ex: <code>python -m http.server 5500</code>), pas en <code>file://</code>.</div>
+
+      <h2>Étape 1 — Convoyeur</h2>
+      <label>Largeur (mm)</label><input id="largeurConvoyeur" type="number" value="600"/>
+      <label>Hauteur sol→tapis (mm)</label><input id="hauteurConvoyeur" type="number" value="750"/>
+      <label>Type de lecture</label>
+      <select id="typeLecture"><option value="mouvement" selected>En mouvement</option><option value="fixe">À l'arrêt</option></select>
+
+      <h2>Étape 2 — Pièce</h2>
+      <div class="grid">
+        <div>
+          <label>Longueur (mm)</label><input id="longueurMin" type="number" value="150"/>
+          <label>Largeur (mm)</label><input id="largeurMin" type="number" value="200"/>
+          <label>Hauteur (mm)</label><input id="hauteurMin" type="number" value="100"/>
+        </div>
+      </div>
+
+      <label>Mode de lecture</label>
+      <select id="modeCode">
+        <option value="single" selected>Lecture simple</option>
+        <option value="multi">Lecture multi-code</option>
+      </select>
+
+      <!-- === Config Multi-code === -->
+      <div id="multiConfig" style="display:none">
+        <fieldset class="group">
+          <legend>Multi-code</legend>
+          <label>Nombre de codes</label>
+          <input id="multiCount" type="number" min="2" max="30" value="2" />
+          <label>Espacement entre codes (mm)</label>
+          <input id="multiGap" type="number" min="0" step="0.1" value="3" />
+          <label>Code actif (pour U/V)</label>
+          <select id="activeCodeSelect"></select>
+          <div id="multiCodeList"></div>
+        </fieldset>
+      </div>
+
+      <!-- Étape 3 enveloppée pour pouvoir la masquer en multi -->
+      <div id="step3Block">
+        <h2>Étape 3 — Code & Lecteur</h2>
+        <label>Symbologie</label>
+        <select id="symbologie">
+          <optgroup label="Codes 1D (Barres)">
+            <option value="CODE128" selected>CODE 128</option>
+            <option value="CODE39">CODE 39</option>
+            <option value="GS1-128">GS1-128</option>
+            <option value="EAN-13">EAN-13</option>
+            <option value="EAN-8">EAN-8</option>
+            <option value="UPC-A">UPC-A</option>
+            <option value="UPC-E">UPC-E</option>
+            <option value="ITF-14">ITF-14</option>
+            <option value="CODABAR">CODABAR</option>
+          </optgroup>
+          <optgroup label="Codes 2D">
+            <option value="QRCODE">QR CODE</option>
+            <option value="DATAMATRIX">DATA MATRIX</option>
+            <option value="PDF417">PDF417</option>
+            <option value="AZTEC">AZTEC</option>
+            <option value="MAXICODE">MAXICODE</option>
+          </optgroup>
+        </select>
+
+        <label>Modèle de lecteur</label>
+        <select id="modeleLecteur">
+          <option value="AUTO" selected>Auto (recommandé)</option>
+          <option value="SR-X100">SR-X100</option>
+          <option value="SR-X100W">SR-X100W</option>
+          <option value="SR-X300">SR-X300</option>
+          <option value="SR-X300W">SR-X300W</option>
+          <option value="SR-2000">SR-2000</option>
+          <option value="SR-2000W">SR-2000W</option>
+          <option value="SR-5000">SR-5000</option>
+          <option value="SR-5000W">SR-5000W</option>
+        </select>
+
+        <label>Données à encoder</label>
+        <input id="codeData" type="text" value="HELLO-ESM-TEST" />
+
+        <label>Largeur de barre / module (mm)</label><input id="largeurBarre" type="number" step="0.01" value="0.4"/>
+        <label>Largeur max du code sur la pièce (mm)</label><input id="longueurCode" type="number" value="120"/>
+
+        <label>Emplacement du code</label>
+        <select id="emplacementCode">
+          <option value="superieur" selected>Face supérieure</option>
+          <option value="droite">Face droite</option>
+          <option value="gauche">Face gauche</option>
+          <option value="avant">Face avant</option>
+          <option value="arriere">Face arrière</option>
+        </select>
+
+        <label>Orientation du code (°)</label>
+        <input id="orientationCode" type="number" value="0" min="0" max="359" step="1" />
+        <div id="orientationShortcuts" class="row-btns">
+          <button type="button" class="btn-mini" data-ang="0">0°</button>
+          <button type="button" class="btn-mini" data-ang="90">90°</button>
+          <button type="button" class="btn-mini" data-ang="180">180°</button>
+          <button type="button" class="btn-mini" data-ang="270">270°</button>
+          <button type="button" class="btn-mini blue" data-step="-90">↶ -90°</button>
+          <button type="button" class="btn-mini blue" data-step="90">↷ +90°</button>
+        </div>
+
+        <fieldset id="affichageBox" class="group" style="margin-top:15px">
+          <legend>Affichage</legend>
+          <label style="display:flex;align-items:center;">
+            <input id="toggleDims" type="checkbox" checked /> Afficher les cotes
+          </label>
+        </fieldset>
+      </div>
+
+      <button id="btnGenerer" class="btn">🚀 Proposer & Mettre à jour la 3D</button>
+      <div class="kpi" id="kpi"></div>
+      <div class="notice">Navigation: clic‑glisser pour orbiter, molette pour zoomer, clic‑droit pour panner.</div>
+    </div>
+
+    <div class="right">
+      <div id="rendererContainer"></div>
+      <div id="panelControls">
+  <div class="pc-header"><h3>Curseurs de déplacement (mm)</h3><button id="btnToggleRightInline" class="btn-mini pc-toggle" title="Masquer les curseurs">❌</button></div>
+        
+        <fieldset class="group">
+  
+          <legend>Lecteur</legend>
+
+  
+          <!-- Sous-groupe TRANSLATION -->
+  
+          <fieldset class="group sub">
+  
+            <legend>Translation</legend>
+  
+            <div class="row-sld"><span>X</span><input id="lecX" type="range" min="-2000" max="2000" step="1"><span class="unit" id="lecXv">0</span></div>
+  
+            <div class="row-sld"><span>Y</span><input id="lecY" type="range" min="0" max="3000" step="1"><span class="unit" id="lecYv">0</span></div>
+  
+            <div class="row-sld"><span>Z</span><input id="lecZ" type="range" min="-2000" max="2000" step="1"><span class="unit" id="lecZv">0</span></div>
+  
+          </fieldset>
+
+
+  
+          <!-- Sous-groupe ROTATION -->
+  
+          <fieldset class="group sub">
+  
+            <legend>Rotation</legend>
+  
+            <div class="row-sld"><span>Rx</span><input id="lecAngX" type="range" min="-180" max="180" step="1"><span class="unit" id="lecAngXv">0</span></div>
+  
+            <div class="row-sld"><span>Ry</span><input id="lecAngY" type="range" min="-180" max="180" step="1"><span class="unit" id="lecAngYv">0</span></div>
+  
+            <div class="row-sld"><span>Rz</span><input id="lecAngZ" type="range" min="-180" max="180" step="1"><span class="unit" id="lecAngZv">0</span></div>
+  
+            <div class="row-btns"><button type="button" id="lecAngReset" class="btn-mini">Réinitialiser position lecteur </button></div>
+  
+          </fieldset>
+
+  
+          <div class="small">Le FOV suit la position du lecteur et passe en <b>rouge</b> si la distance est hors tolérance (FOV & résolution), en tenant compte de l’<b>orientation</b>.</div>
+
+        </fieldset>
+
+        <fieldset class="group" style="margin-top:14px">
+          <legend>Position du code</legend>
+          <label style="display:flex;align-items:center;margin-bottom:6px">
+            <input id="codeManual" type="checkbox" />
+            Activer le placement manuel (mode simple)
+          </label>
+          <div class="small" id="activeCodeInfo">Mode multi : utilisez le sélecteur « Code actif » dans la colonne de gauche.</div>
+        </fieldset>
+
+        <fieldset id="codePosition" class="group">
+          <div class="grid">
+            <div>
+              <label>Décalage U (mm)</label>
+              <input id="codeU" type="range" min="-2000" max="2000" step="1" disabled />
+            </div>
+            <div>
+              <label>Décalage V (mm)</label>
+              <input id="codeV" type="range" min="-2000" max="2000" step="1" disabled />
+            </div>
+          </div>
+          <div class="row-btns">
+            <button type="button" id="codeReset" class="btn-mini">Recentrer</button>
+          </div>
+          <div class="small">U/V = axes dans le plan de la face (ex. U=X, V=Z sur la face supérieure).</div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Pièce</legend>
+          <div class="row-sld"><span>X</span><input id="minX" type="range" min="-2000" max="2000" step="1"><span class="unit" id="minXv">0</span></div>
+          <div class="row-sld"><span>Y</span><input id="minY" type="range" min="0" max="3000" step="1"><span class="unit" id="minYv">0</span></div>
+          <div class="row-sld"><span>Z</span><input id="minZ" type="range" min="-2000" max="2000" step="1"><span class="unit" id="minZv">0</span></div>
+        </fieldset>
+
+        <div class="small" style="margin-top:6px">Axes : X=gauche/droite, Y=haut/bas, Z=avant/arrière.</div>
+        <div id="panelKPI" class="panel-kpi"></div>
+      </div>
+
+      
+      <div class="legend" style="position:absolute;left:12px;bottom:12px;background:rgba(17,24,39,.92);border:1px solid #334155;padding:10px;border-radius:8px;font-size:12px">
+        <div class="row"><span style="display:inline-block;width:14px;height:10px;background:#6b7280"></span> Convoyeur</div>
+        <div class="row"><span style="display:inline-block;width:14px;height:10px;background:#f59e0b"></span> Pièce</div>
+        <div class="row"><span style="display:inline-block;width:14px;height:10px;background:#600003;border:1px solid #71717a"></span> Lecteur</div>
+        <div class="row"><span style="display:inline-block;width:14px;height:10px;background:linear-gradient(90deg, rgba(59,130,246,.25), rgba(59,130,246,.05))"></span> FOV pyramidal</div>
+        <div class="row"><span style="display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid #334155;background:#0b1220;margin-right:6px">Unité: mm</span></div>
+      </div>
+      <div id="err" class="error" style="display:none"></div>
+    </div>
+  </div>
+
+  <script type="module">
+  
+  
+  
+  
+  
+    function thirdAxis(dir, sideAxis){
+      const n = new THREE.Vector3().crossVectors(dir, sideAxis).normalize();
+
+  
+    
+      // Sécurité si sideAxis ~∥ dir (ne devrait pas arriver ici)
+
+  
+    
+      if(!isFinite(n.x) || !isFinite(n.y) || !isFinite(n.z)){
+
+  
+    
+        // fallback simple: privilégier Z puis X
+
+  
+    
+        const fallback = Math.abs(dir.y) < 0.95 ? new THREE.Vector3(0,1,0) : new THREE.Vector3(1,0,0);
+  
+    
+        n.copy( new THREE.Vector3().crossVectors(dir, fallback).normalize() );
+  
+    
+      }
+  
+    
+      return n;
+
+  
+    }
+
+
+
+
+    
+
+    function sideSignTowardCamera(axis, center){
+
+      const toCam = camera.position.clone().sub(center).normalize();
+  
+      if(axis === 'X') return (toCam.x >= 0) ? +1 : -1;
+  
+      if(axis === 'Z') return (toCam.z >= 0) ? +1 : -1;
+  
+      return +1;
+
+
+    
+    }
+
+
+    
+
+    
+
+    function addDimWithFixedSide(pA, pB, dir, sideAxis, labelPrefix='Distance', sideOffset=80){
+
+      const d = dir.clone().normalize();
+
+
+      // Construire un côté strictement ⟂ à 'dir' (évite colinéarité)
+
+      const s0 = sideAxis.clone().normalize();
+
+      const s  = s0.sub(d.clone().multiplyScalar(s0.dot(d))).normalize();
+
+      if (!isFinite(s.x) || !isFinite(s.y) || !isFinite(s.z)) {
+
+        // Secours si sideAxis ≈ dir
+
+        const fallback = Math.abs(d.y) < 0.95 ? new THREE.Vector3(0,1,0) : new THREE.Vector3(1,0,0);
+
+        s.copy( fallback.sub(d.clone().multiplyScalar(fallback.dot(d))).normalize() );
+
+      }
+
+
+      // Points déportés (depuis les extrémités réelles)
+
+      const A = pA.clone().add( s.clone().multiplyScalar(sideOffset) );
+
+      const B = pB.clone().add( s.clone().multiplyScalar(sideOffset) );
+
+
+      // Groupe de cote
+
+      const grp = new THREE.Group();
+
+      grp.add( addLine(A, B) );
+
+      grp.add( addArrowAt(A, d) );
+
+      grp.add( addArrowAt(B, d.clone().multiplyScalar(-1)) );
+
+
+      // Lignes de rappel
+
+      grp.add( addLine(pA, A) );
+  
+      grp.add( addLine(pB, B) );
+
+
+  
+      // Étiquette (au milieu), légèrement re-déportée sur 's'
+  
+      const mid = A.clone().add(B).multiplyScalar(0.5);
+  
+      const length = Math.round( pB.clone().sub(pA).dot(d) );
+  
+      const spr = makeLabelSprite(`${labelPrefix}: ${Math.abs(length)} mm`);
+  
+      spr.position.copy( mid.add( s.clone().multiplyScalar(18) ) );
+  
+      grp.add(spr);
+
+  
+      return grp;
+
+    }
+
+
+  
+
+    // Convention de TOUTE la scène : Y = haut/bas
+
+    
+
+    
+
+    function drawPieceDimsTechnical(dims){
+  
+      if(!g || !g.pieceMax) return;
+  
+      const { Wmax, Hmax, Lmax } = dims;
+
+  
+      // Centre de la pièce (Y = vertical dans cette scène)
+  
+      const cx = g.pieceMax.position.x;
+  
+      const cy = g.pieceMax.position.y;
+  
+      const cz = g.pieceMax.position.z;
+  
+      const center = new THREE.Vector3(cx, cy, cz);
+
+  
+      // Axes
+  
+      const X = new THREE.Vector3(1,0,0);   // Longueur
+  
+      const Y = new THREE.Vector3(0,1,0);   // Hauteur (vertical)
+  
+      const Z = new THREE.Vector3(0,0,1);   // Largeur
+
+  
+      const off = 10; // écart demandé
+
+  
+      // Choix des flancs côté caméra
+  
+      const sgnZ = sideSignTowardCamera('Z', center); // pour Longueur
+  
+      const sgnX = sideSignTowardCamera('X', center); // pour Largeur
+  
+      const sgnX_opp = -sgnX;                         // Hauteur = côté opposé à Largeur
+
+  
+      // 1) Longueur // X → PLAN DE FACE Z côté caméra, puis déport ±Z de 10 mm
+  
+      {
+  
+        const zFace = cz + sgnZ * (Lmax/2);
+  
+        const pA = new THREE.Vector3(cx - Wmax/2, cy, zFace);
+  
+        const pB = new THREE.Vector3(cx + Wmax/2, cy, zFace);
+  
+        const side = new THREE.Vector3(0, 0, sgnZ);
+  
+        g.dims.add( addDimWithFixedSide(pA, pB, X, side, 'Longueur (X)',100) );
+  
+      }
+
+  
+      // 2) Largeur // Z → PLAN DE FACE X côté caméra, puis déport ±X de 10 mm
+  
+      {
+  
+        const xFace = cx + sgnX * (Wmax/2);
+  
+        const pA = new THREE.Vector3(xFace, cy, cz - Lmax/2);
+  
+        const pB = new THREE.Vector3(xFace, cy, cz + Lmax/2);
+  
+        const side = new THREE.Vector3(sgnX, 0, 0);
+  
+        g.dims.add( addDimWithFixedSide(pA, pB, Z, side, 'Largeur (Z)', 100) );
+  
+      }
+
+  
+      // 3) Hauteur // Y → PLAN DE FACE X côté OPPOSÉ, puis déport ∓X de 10 mm
+  
+      {
+  
+        const xFaceOpp = cx + sgnX_opp * (Wmax/2);
+  
+        const pA = new THREE.Vector3(xFaceOpp, cy - Hmax/2, cz);
+  
+        const pB = new THREE.Vector3(xFaceOpp, cy + Hmax/2, cz);
+  
+        const side = new THREE.Vector3(sgnX_opp, 0, 0);
+  
+        g.dims.add( addDimWithFixedSide(pA, pB, Y, side, 'Hauteur (Y)', 100) );
+  
+      }
+
+    }
+
+
+
+
+
+
+
+
+
+    // [TOP-LEVEL] Local XYZ axes marker for the reader
+    function addLocalAxesMarker(){
+      try{
+        if(!g || !g.lec || !THREE) return;
+        // cleanup old axes group if present
+        if(g.axesMini){
+          try{ g.lec.remove(g.axesMini); }catch(e){}
+          g.axesMini = null;
+        }
+        const grp = new THREE.Group();
+        // Small offset above reader so it's clearly visible
+        grp.position.set(0, 30, 0);
+        const len = 40; const head = 10;
+        const ax = new THREE.ArrowHelper(new THREE.Vector3(1,0,0).normalize(), new THREE.Vector3(0,0,0), len, 0xff4d4d, head, head*0.5);
+        const ay = new THREE.ArrowHelper(new THREE.Vector3(0,1,0).normalize(), new THREE.Vector3(0,0,0), len, 0x22c55e, head, head*0.5);
+        const az = new THREE.ArrowHelper(new THREE.Vector3(0,0,1).normalize(), new THREE.Vector3(0,0,0), len, 0x3b82f6, head, head*0.5);
+        grp.add(ax); grp.add(ay); grp.add(az);
+        // Axis labels as sprites for clarity
+        function makeAxisLabelSprite(txt, color){
+          const c=document.createElement('canvas'); const ctx=c.getContext('2d');
+          const font='bold 18px Segoe UI, Arial, sans-serif'; ctx.font=font; const pad=3; const w=Math.ceil(ctx.measureText(txt).width)+pad*2; const h=22;
+          const dpr=Math.min(2, window.devicePixelRatio||1); c.width=w*dpr; c.height=h*dpr; c.style.width=w+'px'; c.style.height=h+'px'; ctx.scale(dpr,dpr);
+          ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(0,0,w,h); ctx.fillStyle=color; ctx.textBaseline='middle'; ctx.fillText(txt,pad,h/2);
+          const tex=new THREE.CanvasTexture(c); tex.minFilter=THREE.LinearFilter; tex.magFilter=THREE.LinearFilter;
+          const mat=new THREE.SpriteMaterial({map:tex, transparent:true, depthTest:false}); const sp=new THREE.Sprite(mat); sp.scale.set(w*1.1,h*1.1,1); return sp;
+        }
+        const lx=makeAxisLabelSprite('X', '#ff4d4d'); lx.position.set(len+10,0,0);
+        const ly=makeAxisLabelSprite('Y', '#22c55e'); ly.position.set(0,len+10,0);
+        const lz=makeAxisLabelSprite('Z', '#3b82f6'); lz.position.set(0,0,len+10);
+        grp.add(lx); grp.add(ly); grp.add(lz);
+        g.lec.add(grp);
+        g.axesMini = grp;
+      }catch(e){ /* noop */ }
+    }
+    // Badge d'angles du lecteur (sprite) - s'affiche seulement si Rx/Ry/Rz ≠ 0
+
+    function updateAngleBadge(){
+
+      if(!g || !g.lec) return;
+
+
+      const rx = Math.round(STATE?.lecAngX || 0);
+
+      const ry = Math.round(STATE?.lecAngY || 0);
+
+      const rz = Math.round(STATE?.lecAngZ || 0);
+
+
+      const hasAngle = (rx !== 0 || ry !== 0 || rz !== 0);
+
+
+      // Crée le sprite une seule fois
+
+      if(!g.angleBadge){
+
+        // makeLabelSprite est déjà défini dans le fichier (utilisé par les cotes)
+
+        // => on le réutilise pour un rendu cohérent
+
+        g.angleBadge = makeLabelSprite('', '#22c55e'); // texte mis à jour plus bas
+
+        g.angleBadge.renderOrder = 9999;
+
+        g.lec.add(g.angleBadge);
+
+      }
+
+
+      if(!hasAngle){
+
+        g.angleBadge.visible = false;
+
+        return;
+
+      }
+
+
+      // Met à jour le texte
+
+      const txt = `Angles lecteur: Rx=${rx}°  Ry=${ry}°  Rz=${rz}°`;
+
+      // Re-crée la texture du sprite en appelant makeLabelSprite à neuf
+
+      // (plus simple & propre que remplacer la texture)
+
+      const newSpr = makeLabelSprite(txt, '#22c55e');
+
+      g.lec.remove(g.angleBadge);
+
+      g.angleBadge = newSpr;
+
+      g.angleBadge.renderOrder = 9999;
+
+
+      // Place le badge au-dessus du lecteur (local +Y)
+
+      g.angleBadge.position.set(0, 80, 0);
+
+
+      g.lec.add(g.angleBadge);
+
+      g.angleBadge.visible = true;
+
+    }
+
+
+
+    // [TOP-LEVEL] mini marker helper (defined before any call)
+    function addMiniMarker(){
+      try{
+        if(!g || !g.lec || !THREE) return;
+        if(g.mini){
+          try{ g.lec.remove(g.mini); g.mini.geometry&&g.mini.geometry.dispose(); g.mini.material&&g.mini.material.dispose&&g.mini.material.dispose(); }catch(e){}
+          g.mini=null;
+        }
+        const coneGeo = new THREE.ConeGeometry(6, 16, 16);
+        const coneMat = new THREE.MeshStandardMaterial({color:0x22c55e, emissive:0x22c55e, emissiveIntensity:0.35, metalness:0.1, roughness:0.6});
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.set(0, 35, 0); // above the reader in its local +Y axis
+        g.lec.add(cone);
+        g.mini = cone;
+      }catch(e){ /* ignore to avoid init break */ }
+    }
+
+
+    // [TOP-LEVEL] Helpers to ensure availability before any call
+    function baseReaderEulerForFace(face){
+      if(face==='superieur') return [Math.PI/2, 0, 0];
+      if(face==='droite')    return [0, -Math.PI/2, 0];
+      if(face==='gauche')    return [0, +Math.PI/2, 0];
+      if(face==='avant')     return [0, 0, 0];
+      return [0, Math.PI, 0];
+    }
+    function currentFaceForReader(){
+      const mode = document.getElementById('modeCode')?.value;
+      if(mode==='multi'){
+        const codes = (typeof readMultiCodesFromUI==='function') ? readMultiCodesFromUI() : [];
+        return (codes && codes[0] ? codes[0].emplacement : 'superieur');
+      }
+      const el = document.getElementById('emplacementCode');
+      return el ? el.value : 'superieur';
+    }
+    function applyReaderAnglesOnly(){
+      try{
+        if(!g || !g.lec) return;
+        const face = currentFaceForReader();
+        const base = baseReaderEulerForFace(face);
+        g.lec.rotation.set(base[0], base[1], base[2]);
+        const rx=(STATE&&typeof STATE.lecAngX==='number')?STATE.lecAngX:0;
+        const ry=(STATE&&typeof STATE.lecAngY==='number')?STATE.lecAngY:0;
+        const rz=(STATE&&typeof STATE.lecAngZ==='number')?STATE.lecAngZ:0;
+        g.lec.rotateX(THREE.MathUtils.degToRad(rx));
+        g.lec.rotateY(THREE.MathUtils.degToRad(ry));
+        g.lec.rotateZ(THREE.MathUtils.degToRad(rz));
+      if(typeof addLocalAxesMarker==="function"){ addLocalAxesMarker(); } /*axesRefresh*/
+      }catch(e){ /* swallow to avoid breaking init order */ }
+    }
+
+    import * as THREE from './three.module.js';
+    import { OrbitControls } from './OrbitControls.js';
+
+    /* === Helpers visuels des axes (sprites) === */
+    function makeAxisSprite(text, color) {
+      const c = document.createElement('canvas'); const ctx = c.getContext('2d');
+      const pad = 4; const font = 'bold 22px Segoe UI, Arial, sans-serif';
+      ctx.font = font; const w = Math.ceil(ctx.measureText(text).width) + pad*2; const h = 28;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      c.width = w*dpr; c.height = h*dpr; c.style.width = w+'px'; c.style.height = h+'px';
+      const cx = c.getContext('2d'); cx.scale(dpr,dpr);
+      cx.fillStyle = 'rgba(0,0,0,0.55)'; cx.strokeStyle = 'rgba(0,0,0,0.55)'; cx.lineWidth = 4; cx.font = font; cx.textBaseline='middle';
+      cx.strokeText(text, pad, h/2); cx.fillStyle = color; cx.fillText(text, pad, h/2);
+      const tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+      const mat = new THREE.SpriteMaterial({map: tex, transparent: true, depthTest: false});
+      const spr = new THREE.Sprite(mat); spr.scale.set(w*1.2, h*1.2, 1); spr.renderOrder = 9999; return spr;
+    }
+    function addAxisLabels(axesHelper, zUp=true){
+      const len = axesHelper.size || 300;
+      const sx = makeAxisSprite('X', '#ef4444'); const sy = makeAxisSprite('Y', '#22c55e'); const sz = makeAxisSprite('Z', '#3b82f6');
+      if(zUp){ sx.position.set(len+18, 0, 0); sz.position.set(0, len+18, 0); sy.position.set(0, 0, len+18); }
+      else { sx.position.set(len+18, 0, 0); sy.position.set(0, len+18, 0); sz.position.set(0, 0, len+18); }
+      axesHelper.add(sx); axesHelper.add(sy); axesHelper.add(sz);
+    }
+
+    /* === Données lecteur & calculs === */
+    const LECTEURS_DATA = {
+      "SR-X300": { fov:{ distances:[70,150,300,400,600,800,1000], horizontal:[21,50,104,141,213,285,357], vertical:[13,31,65,88,133,178,223] }, resolution:{ distances:[70,150,300,600,1000], code2D:[0.024,0.048,0.099,0.2,0.335], codeBarre:[0.082,0.082,0.082,0.123,0.205] } },
+      "SR-X300W": { fov:{ distances:[50,150,300,400,600,800,1000], horizontal:[44,134,267,355,532,710,887], vertical:[28,83,166,222,333,443,554] }, resolution:{ distances:[50,150,300,600,1000], code2D:[0.06,0.126,0.251,0.5,0.832], codeBarre:[0.082,0.082,0.153,0.306,0.509] } },
+      "SR-2000": { fov:{ distances:[100,340,700,1000,1400,1800,2000], horizontal:[32,111,230,329,461,594,660], vertical:[24,83,173,247,346,445,495] }, resolution:{ distances:[100,340,700,1400,1800], code2D:[0.04,0.1,0.21,0.41,0.53], codeBarre:[0.082,0.082,0.125,0.25,0.32] } },
+      "SR-2000W": { fov:{ distances:[50,150,250,350,500,650,1000], horizontal:[57,144,231,317,447,577,881], vertical:[43,108,173,238,335,433,661] }, resolution:{ distances:[50,150,350,500,650,1000], code2D:[0.063,0.126,0.28,0.4,0.51,0.78], codeBarre:[0.082,0.082,0.17,0.24,0.31,0.48] } },
+      "SR-X100": { fov:{ distances:[70,150,300,400,600,800,1000], horizontal:[15,35,74,99,150,201,252], vertical:[11,27,55,75,113,152,190] }, resolution:{ distances:[70,150,300,600,1000], code2D:[0.024,0.048,0.099,0.2,0.335], codeBarre:[0.082,0.082,0.082,0.123,0.205] } },
+      "SR-X100W": { fov:{ distances:[50,150,300,400,600,800,1000], horizontal:[31,94,189,251,377,503,628], vertical:[23,71,142,189,284,378,473] }, resolution:{ distances:[50,150,300,600,1000], code2D:[0.06,0.126,0.251,0.5,0.832], codeBarre:[0.082,0.082,0.153,0.306,0.509] } },
+      "SR-5000": { fov:{ distances:[100,500,1000,1500,2000], horizontal:[75,357,709,1061,1413], vertical:[62,298,593,887,1182] }, resolution:{ distances:[100,500,1000,1500,2000], code2D:[0.06,0.27,0.53,0.79,1.04], codeBarre:[0.1,0.15,0.29,0.44,0.58] } },
+      "SR-5000W": { fov:{ distances:[200,500,1000,2000,3000], horizontal:[161,379,741,1466,2191], vertical:[85,200,391,773,1155] }, resolution:{ distances:[200,500,1000,2000,3000], code2D:[0.08,0.17,0.33,0.65,0.97], codeBarre:[0.1,0.1,0.19,0.36,0.54] } }
+    };
+
+    function lerpAt(xs, ys, x){ if (x <= xs[0]) return ys[0]; if (x >= xs[xs.length-1]) return ys[ys.length-1]; for (let i=1;i<xs.length;i++){ if (x <= xs[i]){ const t=(x - xs[i-1])/(xs[i]-xs[i-1]); return ys[i-1] + t*(ys[i]-ys[i-1]); } } }
+
+    const CODE128_PATTERNS = ['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
+    function totalModulesCode128B(data){ const chars = Array.from(data).map(ch=>{ const c=ch.charCodeAt(0); return (c>=32 && c<=126)? ch : ' '; }); const codes=[104]; for (const ch of chars) codes.push(ch.charCodeAt(0)-32); let sum=104; for(let i=0;i<chars.length;i++) sum += (chars[i].charCodeAt(0)-32)*(i+1); const check = sum % 103; codes.push(check); codes.push(106); let tot=0; for (const c of codes){ for (const d of CODE128_PATTERNS[c]) tot += parseInt(d,10); } return tot; }
+    function totalModulesCode39Approx(data){ return 13 * (data.length + 2); }
+    function totalModulesGeneric1D(sym, data){ if(sym==='CODE128' || sym==='GS1-128') return totalModulesCode128B(data); if(sym==='CODE39') return totalModulesCode39Approx(data); if(sym==='EAN-13' || sym==='UPC-A') return 95; if(sym==='EAN-8') return 67; if(sym==='UPC-E') return 51; if(sym==='ITF-14') return 98; if(sym==='CODABAR') return 11 * (data.length + 2); return 11 * (data.length + 2); }
+    function renderGeneric1DCanvas(Nmodules, modulePx, heightPx){ const cw = Math.max(1, Math.round(Nmodules * modulePx)); const ch = Math.max(1, Math.round(heightPx)); const c = document.createElement('canvas'); c.width=cw; c.height=ch; const x = c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,cw,ch); x.fillStyle='#000'; for(let i=0;i<Nmodules;i+=2){ const w = modulePx; x.fillRect(Math.round(i*modulePx),0,w,ch); } return c; }
+    function effectiveModule1D(sym, data, moduleMM, widthMaxMM){ const N = totalModulesGeneric1D(sym, data); if (!N) return moduleMM; const wIdeal = N * moduleMM; return (wIdeal>widthMaxMM) ? (widthMaxMM / N) : moduleMM; }
+
+    function fovAt(model, dist){ const L=LECTEURS_DATA[model]; return { H: lerpAt(L.fov.distances, L.fov.horizontal, dist), V: lerpAt(L.fov.distances, L.fov.vertical, dist) }; }
+    function resAt(model, dist, is2D){ const L=LECTEURS_DATA[model]; return lerpAt(L.resolution.distances, L.resolution[ is2D ? 'code2D':'codeBarre' ], dist); }
+
+    function orientedNeeds(symbologie, angleDeg, largeurMaxMm){
+      const is2DSet = new Set(['DATAMATRIX','QRCODE','PDF417','AZTEC','MAXICODE']);
+      const is2D = is2DSet.has(symbologie);
+      if (is2D){ return { is2D:true, Hneed:largeurMaxMm, Vneed:largeurMaxMm }; }
+      const baseH = largeurMaxMm; const baseV = 40; const a = ((angleDeg%360)+360)%360;
+      if (a===90 || a===270){ return { is2D:false, Hneed:baseV, Vneed:baseH }; } else { return { is2D:false, Hneed:baseH, Vneed:baseV }; }
+    }
+
+    function distanceParfaiteModele(model, moduleMM, Hneed, Vneed, is2D=true){ const L = LECTEURS_DATA[model]; const grid = Array.from(new Set([ ...L.fov.distances, ...L.resolution.distances ])).sort((a,b)=>a-b); for (const d of grid){ const F = fovAt(model, d); const R = resAt(model, d, is2D); if (F.H>=Hneed && F.V>=Vneed && R<=moduleMM) return {d, H:Math.round(F.H), V:Math.round(F.V), R:+R.toFixed(3)}; } return null; }
+    function validWindow(model, moduleMM, Hneed, Vneed, is2D){ const L = LECTEURS_DATA[model]; const grid = Array.from(new Set([ ...L.fov.distances, ...L.resolution.distances ])).sort((a,b)=>a-b); let dMin = null, dMax = null; for (const d of grid){ const F=fovAt(model,d); if (dMin===null && F.H>=Hneed && F.V>=Vneed) dMin=d; const R=resAt(model,d,is2D); if (R<=moduleMM) dMax = d; } return { dMin, dMax }; }
+
+    /* === 3D / état === */
+    let scene, camera, renderer, controls;
+    let g = { group:null, lec:null, fovAnchor:null, pieceMax:null, conveyor:null, pyramid:null, dims:null, codeMesh:null, codeMeshes:[], mini:null, axesMini:null };
+    let axesScene, axesCam, axesWidget; let AXES_SIZE_PX = 110;
+
+    // Drag single
+    const raycaster = new THREE.Raycaster(); const mouseN = new THREE.Vector2(); let dragActive=false, dragPlane=null, lastFaceInfo=null;
+
+    const STATE = {
+      model: 'SR-X300', is2D:false, moduleEff:0.4, Hneed:120, Vneed:40,
+      dAuto:100, dMin:null, dMax:null, angle:0,
+      selectedModel:'AUTO', recommendedModel:'SR-X300',
+      codeManual:false, codeOffset:{u:0,v:0},
+      modeCode:'single',
+      lecAngX:0, lecAngY:0, lecAngZ:0,
+      multiOffsets:{} // { [idx:1..n]: {u:number, v:number} }
+    };
+
+    function ensureMultiOffsets(n){ for(let i=1;i<=n;i++){ if(!STATE.multiOffsets[i]) STATE.multiOffsets[i] = {u:0,v:0}; } Object.keys(STATE.multiOffsets).forEach(k=>{ const idx=parseInt(k); if(idx>n) delete STATE.multiOffsets[idx]; }); }
+
+    function init(){
+      const container = document.getElementById('rendererContainer');
+      scene = new THREE.Scene(); scene.background = new THREE.Color(0x0b1220);
+      const rect = container.getBoundingClientRect();
+      const w = Math.max(320, rect.width || (window.innerWidth - 360)); const h = Math.max(320, rect.height || window.innerHeight);
+      camera = new THREE.PerspectiveCamera(45, w/h, 1, 20000); camera.position.set(1000, 800, 1200);
+      renderer = new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setSize(w,h); container.appendChild(renderer.domElement);
+      controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0,150,0); controls.enableZoom = true; controls.update();
+      scene.add(new THREE.AmbientLight(0xbfcbd7,.9)); const dir = new THREE.DirectionalLight(0xffffff,.9); dir.position.set(800,1000,600); scene.add(dir);
+      const grid = new THREE.GridHelper(4000,40,0x334155,0x1f2937); grid.position.y=0; scene.add(grid);
+      const axes = new THREE.AxesHelper(300); axes.position.set(-800,1,-800); axes.rotation.x = -Math.PI/2; addAxisLabels(axes, true); scene.add(axes);
+      // HUD axes
+      axesScene = new THREE.Scene(); axesCam = new THREE.PerspectiveCamera(50, 1, 0.1, 10); axesCam.up.set(0,0,1); axesCam.position.set(0,0,2); axesWidget = new THREE.AxesHelper(1); axesScene.add(axesWidget);
+
+      const panel = document.getElementById('panelControls'); ['wheel','touchstart','touchmove'].forEach(ev=> panel.addEventListener(ev, e=>{ e.stopPropagation(); }, {passive:false}));
+      window.addEventListener('resize', onResize);
+
+      document.getElementById('btnGenerer').addEventListener('click', e=>{e.preventDefault(); update3D();});
+      document.getElementById('btnReframe').addEventListener('click', frameAll);
+
+      const _mdlSel = document.getElementById('modeleLecteur'); if(_mdlSel){ _mdlSel.addEventListener('change', ()=>{ update3D(); }); _mdlSel.addEventListener('input', ()=>{ update3D(); }); }
+      document.getElementById('toggleDims').addEventListener('change', ()=>{ redrawDims(); });
+
+      // Placement manuel (single)
+      document.getElementById('codeManual').addEventListener('change', (e)=>{ STATE.codeManual = !!e.target.checked; updateCodeUIEnabled(); if(!STATE.codeManual){ STATE.codeOffset.u = 0; STATE.codeOffset.v = 0; syncCodeOffsetUI(); update3D(); } });
+
+      // Sliders U/V
+      document.getElementById('codeU').addEventListener('input', ()=>{
+        if(STATE.modeCode==='multi'){
+          const idx = getActiveCodeIndex(); const v = parseFloat(document.getElementById('codeU').value)||0; ensureMultiOffsets(getMultiCount()); STATE.multiOffsets[idx].u = v; redrawMultiOnly();
+        } else {
+          STATE.codeOffset.u = parseFloat(document.getElementById('codeU').value)||0; redrawCodeOnly();
+        }
+      });
+      document.getElementById('codeV').addEventListener('input', ()=>{
+        if(STATE.modeCode==='multi'){
+          const idx = getActiveCodeIndex(); const v = parseFloat(document.getElementById('codeV').value)||0; ensureMultiOffsets(getMultiCount()); STATE.multiOffsets[idx].v = v; redrawMultiOnly();
+        } else {
+          STATE.codeOffset.v = parseFloat(document.getElementById('codeV').value)||0; redrawCodeOnly();
+        }
+      });
+      document.getElementById('codeReset').addEventListener('click', ()=>{
+        if(STATE.modeCode==='multi'){
+          const idx = getActiveCodeIndex(); ensureMultiOffsets(getMultiCount()); STATE.multiOffsets[idx] = {u:0,v:0}; syncCodeOffsetUI(); redrawMultiOnly();
+        } else {
+          STATE.codeOffset.u = 0; STATE.codeOffset.v = 0; syncCodeOffsetUI(); redrawCodeOnly();
+        }
+      });
+
+      // Orientation & face (single)
+      document.getElementById('emplacementCode').addEventListener('change', ()=>{ STATE.codeOffset.u = 0; STATE.codeOffset.v = 0; syncCodeOffsetUI(); update3D(); });
+      document.getElementById('orientationCode').addEventListener('input', ()=>{ update3D(); });
+      const shortGrp = document.getElementById('orientationShortcuts'); shortGrp.querySelectorAll('button').forEach(btn=>{ btn.addEventListener('click', ()=>{ const inp = document.getElementById('orientationCode'); const ang = btn.getAttribute('data-ang'); const step = btn.getAttribute('data-step'); let val = parseFloat(inp.value)||0; if (ang!==null) val=parseFloat(ang)||0; if (step!==null) val += (parseFloat(step)||0); val = ((val%360)+360)%360; inp.value = String(Math.round(val)); update3D(); highlightActiveCodeBlock(); }); });
+
+      // Mode simple / multi
+      const modeSel = document.getElementById('modeCode'); modeSel.addEventListener('change', ()=>{ toggleMultiUI(); update3D(); });
+
+      // Construire l'UI multi
+      buildMultiUI();
+
+      // Drag (single)
+      enableCodeDrag();
+
+      const k0=document.getElementById('panelKPI'); if(k0) k0.textContent='Calcul en cours…';
+      updateCodeUIEnabled(); syncCodeOffsetUI(); toggleMultiUI();
+      update3D(); highlightActiveCodeBlock(); highlightActiveCodeIn3D(); animate();
+    }
+
+    
+function onResize(){
+  if(!renderer || !camera) return;
+  const w = window.innerWidth || document.documentElement.clientWidth;
+  const h = window.innerHeight || document.documentElement.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+
+
+    function animate(){ requestAnimationFrame(animate); if (renderer && scene && camera){ renderer.render(scene, camera); if (axesScene && axesCam){ const sz = renderer.getSize(new THREE.Vector2()); const inset = AXES_SIZE_PX; axesCam.quaternion.copy(camera.quaternion); axesCam.updateMatrixWorld(); renderer.autoClear = false; renderer.clearDepth(); renderer.setScissorTest(true); const x = 10; const y = sz.y - inset - 10; renderer.setViewport(x, y, inset, inset); renderer.setScissor(x, y, inset, inset); axesCam.aspect = 1; axesCam.updateProjectionMatrix(); renderer.render(axesScene, axesCam); renderer.setScissorTest(false); renderer.setViewport(0, 0, sz.x, sz.y); renderer.autoClear = true; } } }
+
+    function dispose(obj){ obj.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material){ if(Array.isArray(o.material)){o.material.forEach(m=>m.dispose&&m.dispose());} else o.material.dispose&&o.material.dispose(); } }); }
+    function mmBox(w,h,d,color){ return new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshStandardMaterial({color,metalness:.1,roughness:.7})); }
+    function lectorBox(){ return mmBox(60,40,80,0x800020); }
+
+    // Rendu code
+    function renderCode128BCanvas(data, modulePx, heightPx){ const chars = Array.from(data).map(ch=>{ const c=ch.charCodeAt(0); return (c>=32 && c<=126)? ch : ' '; }); const codes=[104]; for(const ch of chars) codes.push(ch.charCodeAt(0)-32); let sum=104; for(let i=0;i<chars.length;i++) sum += (chars[i].charCodeAt(0)-32)*(i+1); const check=sum%103; codes.push(check,106); let total=0; for(const c of codes){ for(const d of CODE128_PATTERNS[c]) total+=parseInt(d,10); } const cw=total*modulePx; const ch=Math.max(1, Math.round(heightPx)); const canvas=document.createElement('canvas'); canvas.width=cw; canvas.height=ch; const x=canvas.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,cw,ch); x.fillStyle='#000'; let pos=0; for(const val of codes){ let black=true; for(const d of CODE128_PATTERNS[val]){ const w=parseInt(d,10)*modulePx; if(black) x.fillRect(pos,0,w,ch); pos+=w; black=!black; } } return {canvas,totalModules:total}; }
+    function drawPseudoMatrixCanvas(data, modules, modulePx){ const c=document.createElement('canvas'); c.width=c.height=modules*modulePx; const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.fillStyle='#000'; let h=0; for(let i=0;i<data.length;i++) h=(h*31+data.charCodeAt(i))>>>0; function bit(i,j){ const v=((i*modules+j)*1103515245+h)>>>0; return (v&0x10000)?1:0; } for(let i=0;i<modules;i++){ for(let j=0;j<modules;j++){ if(modules>=21 && ((i<7&&j<7)||(i<7&&j>=modules-7)||(i>=modules-7&&j<7))){ if((i%6===0)||(j%6===0)||((i>1&&i<5)&&(j>1&&j<5))) x.fillRect(j*modulePx,i*modulePx,modulePx,modulePx); } else if(bit(i,j)){ x.fillRect(j*modulePx,i*modulePx,modulePx,modulePx); } } } return c; }
+    function makeCodeCanvas(symbologie, data, moduleMm, maxWidthMm){ const pxPerMm=8; const modulePx=Math.max(1,Math.round(moduleMm*pxPerMm)); const is1DSet = new Set(['CODE128','GS1-128','CODE39','EAN-13','EAN-8','UPC-A','UPC-E','ITF-14','CODABAR']); const is2DSet = new Set(['QRCODE','DATAMATRIX','PDF417','AZTEC','MAXICODE']); if(is1DSet.has(symbologie)){ const targetHpx=Math.round(40*pxPerMm); let canvas, wMm, hMm; if (symbologie==='CODE128' || symbologie==='GS1-128' || symbologie==='CODE39'){ let r = renderCode128BCanvas(data, modulePx, targetHpx); canvas = r.canvas; wMm = r.totalModules*moduleMm; hMm = 40; } else { const N = totalModulesGeneric1D(symbologie, data); canvas = renderGeneric1DCanvas(N, modulePx, targetHpx); wMm = N*moduleMm; hMm = 40; } if(wMm>maxWidthMm){ const scale=maxWidthMm/wMm; const sc=document.createElement('canvas'); sc.width=Math.max(1,Math.round(canvas.width*scale)); sc.height=Math.max(1,Math.round(canvas.height*scale)); const ctx=sc.getContext('2d'); ctx.imageSmoothingEnabled=false; ctx.drawImage(canvas,0,0,sc.width,sc.height); canvas=sc; wMm=maxWidthMm; hMm=40*scale; } return {canvas,wMm,hMm}; } else if (is2DSet.has(symbologie)){ const modules = (symbologie==='QRCODE') ? 29 : (symbologie==='DATAMATRIX' ? 24 : 29); let c=drawPseudoMatrixCanvas(data,modules,modulePx); let wMm=modules*moduleMm, hMm=wMm; if(wMm>maxWidthMm){ const scale=maxWidthMm/wMm; const sc=document.createElement('canvas'); sc.width=sc.height=Math.max(1,Math.round(c.width*scale)); const ctx=sc.getContext('2d'); ctx.imageSmoothingEnabled=false; ctx.drawImage(c,0,0,sc.width,sc.height); c=sc; wMm=hMm=maxWidthMm; } return {canvas:c,wMm,hMm}; } else { const modules=24; let c=drawPseudoMatrixCanvas(data,modules,modulePx); let wMm=modules*moduleMm, hMm=wMm; if(wMm>maxWidthMm){ const scale=maxWidthMm/wMm; const sc=document.createElement('canvas'); sc.width=sc.height=Math.max(1,Math.round(c.width*scale)); const ctx=sc.getContext('2d'); ctx.imageSmoothingEnabled=false; ctx.drawImage(c,0,0,sc.width,sc.height); c=sc; wMm=hMm=maxWidthMm; } return {canvas:c,wMm,hMm}; } }
+
+    // FOV pyramid
+    function fovPyramid(width,height,dist,color=0x3b82f6){ const hw=width/2, hh=height/2; const geo=new THREE.BufferGeometry(); const positions=new Float32Array([0,0,0, -hw,hh,dist, hw,hh,dist, hw,-hh,dist, -hw,-hh,dist]); const indices=[0,1,2, 0,2,3, 0,3,4, 0,4,1]; geo.setAttribute('position',new THREE.BufferAttribute(positions,3)); geo.setIndex(indices); geo.computeVertexNormals(); const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,transparent:true,opacity:0.25,side:THREE.DoubleSide})); const frameGeo=new THREE.PlaneGeometry(width,height); const edges=new THREE.LineSegments(new THREE.EdgesGeometry(frameGeo), new THREE.LineBasicMaterial({color:(color===0xef4444?0xfca5a5:0x60a5fa)})); edges.position.z=dist; mesh.add(edges); return mesh; }
+
+    // Position lecteur
+    function centerReader(emplacementCode, distance, margin, dims){ if(!g.lec || !g.pieceMax) return; const {Wmax,Hmax,Lmax} = dims; const cx=g.pieceMax.position.x, cy=g.pieceMax.position.y, cz=g.pieceMax.position.z; g.lec.rotation.set(0,0,0); if(emplacementCode==='superieur'){ g.lec.position.set(cx, cy+Hmax/2+margin+distance, cz); g.lec.rotation.set(+Math.PI/2, 0, 0); } else if(emplacementCode==='droite'){ g.lec.position.set(cx+(Wmax/2+margin+distance), cy, cz); g.lec.rotation.set(0,-Math.PI/2,0); } else if(emplacementCode==='gauche'){ g.lec.position.set(cx-(Wmax/2+margin+distance), cy, cz); g.lec.rotation.set(0,+Math.PI/2,0); } else if(emplacementCode==='avant'){ g.lec.position.set(cx, cy, cz-(Lmax/2+margin+distance)); g.lec.rotation.set(0,0,0); } else { g.lec.position.set(cx, cy, cz+(Lmax/2+margin+distance)); g.lec.rotation.set(0,Math.PI,0); } }
+
+    // Cotes & labels
+    const DIM_COLOR=0xffffff, DIM_ARROW=22, DIM_INSET=14, LABEL_FONT='16px Segoe UI, Arial, sans-serif';
+    function makeLabelSprite(text){
+  
+      const padding=3;
+  
+      const c=document.createElement('canvas');
+  
+      const ctx=c.getContext('2d');
+  
+      ctx.font=LABEL_FONT;
+  
+      const w=Math.ceil(ctx.measureText(text).width)+padding*2;
+  
+      const h=20;
+  
+      const dpr=Math.min(2,window.devicePixelRatio||1);
+  
+      c.width=w*dpr; c.height=h*dpr;
+  
+      c.style.width=w+'px'; c.style.height=h+'px';
+  
+      ctx.scale(dpr,dpr);
+  
+      ctx.fillStyle='#ffffff';
+  
+      ctx.strokeStyle='rgba(11,18,32,0.9)';
+  
+      ctx.lineWidth=4/(window.devicePixelRatio||1);
+  
+      ctx.textBaseline='middle';
+  
+      ctx.strokeText(text,padding,h/2);
+  
+      ctx.fillText(text,padding,h/2);
+
+  
+      const tex=new THREE.CanvasTexture(c);
+  
+      tex.minFilter=THREE.LinearFilter; tex.magFilter=THREE.LinearFilter;
+
+  
+      // ⚠️ Changement ici : pas de test profondeur, pas d’écriture Z
+  
+      const sprMat = new THREE.SpriteMaterial({ map:tex, transparent:true, depthTest:false, depthWrite:false });
+  
+      const spr=new THREE.Sprite(sprMat);
+  
+      spr.scale.set(w*1.4,h*1.4,1);
+  
+      spr.renderOrder = 9999; // au-dessus de la géo
+  
+      return spr;
+
+    }
+    function addLine(a,b,color=DIM_COLOR){
+      const geo=new THREE.BufferGeometry().setFromPoints([a.clone(),b.clone()]);
+      const mat=new THREE.LineBasicMaterial({
+    
+        color,
+    
+        transparent:true,
+    
+        opacity:1,
+    
+        depthTest:false,   // ✅ toujours visible
+    
+        depthWrite:false   // ✅ n’écrit pas dans le Z-buffer
+  
+      });
+  
+      const ln = new THREE.Line(geo,mat);
+  
+      ln.renderOrder = 9998;
+  
+      return ln;
+
+    }
+    function addArrowAt(p, dir, size=DIM_ARROW, color=DIM_COLOR){
+  
+      const base = dir.clone().normalize().negate();
+  
+      const axis = (Math.abs(dir.y)<0.9)? new THREE.Vector3(0,1,0): new THREE.Vector3(1,0,0);
+  
+      const q1=new THREE.Quaternion().setFromAxisAngle(axis, Math.PI/7.5);
+  
+      const q2=new THREE.Quaternion().setFromAxisAngle(axis,-Math.PI/7.5);
+  
+      const w1=base.clone().applyQuaternion(q1).setLength(size);
+  
+      const w2=base.clone().applyQuaternion(q2).setLength(size);
+
+  
+      const g2=new THREE.Group();
+  
+      g2.add( addLine(p.clone(), p.clone().add(w1), color) );
+  
+      g2.add( addLine(p.clone(), p.clone().add(w2), color) );
+  
+      g2.renderOrder = 9998;
+  
+      return g2;
+
+    }
+    
+
+    function addAxisProjectedDim(pA, pB, axis, labelPrefix = 'Distance', sideOffset = 60){
+
+      // dir = axe principal de la cote (X, Y ou Z en monde)
+
+      const dir = axis.clone().normalize();
+
+
+      // extAxis = axe pour déporter la cote (perpendiculaire à dir)
+
+      // on part sur Y, et si trop colinéaire, on passe sur X
+
+      const extAxis = new THREE.Vector3(0,1,0);
+
+      if (Math.abs(extAxis.dot(dir)) > 0.95) extAxis.set(1,0,0);
+
+      // rend extAxis strictement perpendiculaire à dir
+
+      extAxis.sub(dir.clone().multiplyScalar(extAxis.dot(dir))).normalize();
+
+
+      // Points déportés (décalage relatif au monde, pas à l’origine)
+
+      const A = pA.clone().add(extAxis.clone().multiplyScalar(sideOffset));
+
+      const B = pB.clone().add(extAxis.clone().multiplyScalar(sideOffset));
+
+
+      // Groupe de la cote
+
+      const grp = new THREE.Group();
+
+
+      // Ligne de cote principale
+
+      grp.add(addLine(A, B));
+
+
+      // Petites flèches aux extrémités, orientées selon l’axe de cote
+
+      grp.add(addArrowAt(A, dir));
+
+      grp.add(addArrowAt(B, dir.clone().multiplyScalar(-1)));
+
+
+      // Lignes de rappel (depuis la pièce vers la cote)
+
+      grp.add(addLine(pA, A));
+
+      grp.add(addLine(pB, B));
+
+
+      // Étiquette au milieu
+
+      const mid = A.clone().add(B).multiplyScalar(0.5);
+
+      const length = Math.round(pB.clone().sub(pA).dot(dir)); // composante le long de dir
+
+      const spr = makeLabelSprite(`${labelPrefix}: ${Math.abs(length)} mm`);
+
+      // léger décalage visuel pour éviter recouvrement
+
+      spr.position.copy(mid.add(extAxis.clone().multiplyScalar(18)));
+
+      grp.add(spr);
+
+
+      return grp;
+    }
+
+
+    // === Cotes de la pièce (L/W/H) autour du parallélépipède m.pieceMax ===
+
+    function drawPieceDims(dims){
+
+      if(!g || !g.pieceMax) return;
+
+      const {Wmax,Hmax,Lmax} = dims;
+
+
+      // Centre de la pièce
+
+      const cx = g.pieceMax.position.x, 
+
+      cy = g.pieceMax.position.y, 
+
+      cz = g.pieceMax.position.z;
+
+
+  
+      // Points extrêmes sur chaque axe (au milieu des 2 autres axes)
+  
+      const pxL = new THREE.Vector3(cx - Wmax/2, cy, cz);
+  
+      const pxR = new THREE.Vector3(cx + Wmax/2, cy, cz);
+
+
+  
+      const pyB = new THREE.Vector3(cx, cy - Hmax/2, cz);
+  
+      const pyT = new THREE.Vector3(cx, cy + Hmax/2, cz);
+
+  
+      const pzF = new THREE.Vector3(cx, cy, cz - Lmax/2);
+  
+      const pzB = new THREE.Vector3(cx, cy, cz + Lmax/2);
+
+  
+      // Axes unitaires
+  
+      const axX = new THREE.Vector3(1,0,0);
+  
+      const axY = new THREE.Vector3(0,1,0);
+  
+      const axZ = new THREE.Vector3(0,0,1);
+
+  
+      // Décalage latéral de cotation (éviter que les lignes passent dans la pièce)
+  
+      const sideX = 70, sideY = 70, sideZ = 70;
+
+  
+      // Ajoute les 3 cotes principales
+  
+      g.dims.add( addAxisProjectedDim(pxL, pxR, axX, `Largeur (X)`, sideX) );
+  
+      g.dims.add( addAxisProjectedDim(pyB, pyT, axY, `Hauteur (Y)`, sideY) );
+  
+      g.dims.add( addAxisProjectedDim(pzF, pzB, axZ, `Longueur (Z)`, sideZ) );
+
+    }
+    function clearDims(){ if(g.dims){ if(g.dims.parent){ g.dims.parent.remove(g.dims);} dispose(g.dims); g.dims=null; } }
+    function drawAllDimensions(emplacementCode, dims){ const show=document.getElementById('toggleDims').checked; clearDims(); if(!show) return; const {Wmax,Hmax,Lmax}=dims; g.dims=new THREE.Group(); const face=new THREE.Vector3(g.pieceMax.position.x, g.pieceMax.position.y, g.pieceMax.position.z); if(emplacementCode==='superieur') face.y+=Hmax/2; else if(emplacementCode==='droite') face.x+=Wmax/2; else if(emplacementCode==='gauche') face.x-=Wmax/2; else if(emplacementCode==='avant') face.z-=Lmax/2; else face.z+=Lmax/2; const originWorld=new THREE.Vector3(); if(g.fovAnchor) g.fovAnchor.getWorldPosition(originWorld); else originWorld.set(0,0,0); let axis,label; if(emplacementCode==='superieur'){ axis=new THREE.Vector3(0,1,0); label='Lecteur ↔ Pièce (Y)'; } else if(emplacementCode==='droite' || emplacementCode==='gauche'){ axis=new THREE.Vector3(1,0,0); label='Lecteur ↔ Pièce (X)'; } else { axis=new THREE.Vector3(0,0,1); label='Lecteur ↔ Pièce (Z)'; } g.dims.add(addAxisProjectedDim(originWorld, face, axis, label, 50)); drawPieceDimsTechnical({Wmax,Hmax,Lmax});g.group.add(g.dims); }
+
+    function faceCenter(emplacementCode, dims){ const {Wmax,Hmax,Lmax}=dims; const cx=g.pieceMax.position.x, cy=g.pieceMax.position.y, cz=g.pieceMax.position.z; const v=new THREE.Vector3(cx,cy,cz); if(emplacementCode==='superieur') v.y+=Hmax/2; else if(emplacementCode==='droite') v.x+=Wmax/2; else if(emplacementCode==='gauche') v.x-=Wmax/2; else if(emplacementCode==='avant') v.z-=Lmax/2; else v.z+=Lmax/2; return v; }
+    function faceNormal(emplacementCode){ if(emplacementCode==='superieur') return new THREE.Vector3(0, 1, 0); if(emplacementCode==='droite') return new THREE.Vector3(1, 0, 0); if(emplacementCode==='gauche') return new THREE.Vector3(-1,0, 0); if(emplacementCode==='avant') return new THREE.Vector3(0, 0,-1); return new THREE.Vector3(0, 0, 1); }
+    function faceAxesUV(emplacementCode){
+
+    function baseReaderEulerForFace(face){
+      // returns [rx, ry, rz] in radians for the base orientation to look at the face
+      if(face==='superieur') return [Math.PI/2, 0, 0];
+      if(face==='droite')    return [0, -Math.PI/2, 0];
+      if(face==='gauche')    return [0, +Math.PI/2, 0];
+      if(face==='avant')     return [0, 0, 0];
+      // arriere
+      return [0, Math.PI, 0];
+    }
+    function currentFaceForReader(){
+      const mode = document.getElementById('modeCode').value;
+      if(mode==='multi'){
+        const codes = readMultiCodesFromUI();
+        return (codes[0] ? codes[0].emplacement : 'superieur');
+      }
+      return document.getElementById('emplacementCode').value;
+    }
+    function applyReaderAnglesOnly(){
+      if(!g.lec) return;
+      const face = currentFaceForReader();
+      const base = baseReaderEulerForFace(face);
+      // reset to base orientation while preserving position
+      g.lec.rotation.set(base[0], base[1], base[2]);
+      // then apply user angles X->Y->Z
+      g.lec.rotateX(THREE.MathUtils.degToRad(STATE.lecAngX||0));
+      g.lec.rotateY(THREE.MathUtils.degToRad(STATE.lecAngY||0));
+      g.lec.rotateZ(THREE.MathUtils.degToRad(STATE.lecAngZ||0));
+    }
+     if(emplacementCode==='superieur') return { u:new THREE.Vector3(1,0,0), v:new THREE.Vector3(0,0,1) }; if(emplacementCode==='droite') return { u:new THREE.Vector3(0,0,1), v:new THREE.Vector3(0,-1,0) }; if(emplacementCode==='gauche') return { u:new THREE.Vector3(0,0,-1), v:new THREE.Vector3(0,-1,0) }; if(emplacementCode==='avant') return { u:new THREE.Vector3(1,0,0), v:new THREE.Vector3(0,1,0) }; return { u:new THREE.Vector3(1,0,0), v:new THREE.Vector3(0,-1,0) }; }
+
+    function placeCodeOnPiece(symbologie, data, moduleMm, maxWidthMm, emplacementCode, angleDeg, dims, manual=false, offsetUV={u:0,v:0}){
+      const {canvas,wMm,hMm}=makeCodeCanvas(symbologie, data, moduleMm, maxWidthMm);
+      const tex=new THREE.CanvasTexture(canvas); tex.minFilter=THREE.LinearFilter; tex.magFilter=THREE.NearestFilter; tex.needsUpdate=true;
+      const geo=new THREE.PlaneGeometry(Math.max(1,wMm), Math.max(1,hMm)); const mat=new THREE.MeshBasicMaterial({map:tex, transparent:false, color:0xffffff, side:THREE.DoubleSide});
+      const eps=0.8; const {Wmax,Hmax,Lmax}=dims; const cx=g.pieceMax.position.x, cy=g.pieceMax.position.y, cz=g.pieceMax.position.z;
+      const m=new THREE.Mesh(geo,mat);
+      
+
+      const tintMat = new THREE.MeshBasicMaterial({
+  
+        color: 0x22c55e,       // vert
+  
+        transparent: true,
+  
+        opacity: 0.18,         // 0.12 ~ 0.25 selon ton goût
+  
+        depthWrite: false,     // ne pas écrire dans le Z-buffer
+  
+        blending: THREE.NormalBlending,
+  
+        side: THREE.DoubleSide
+
+      });
+      
+
+      const tint = new THREE.Mesh(geo.clone(), tintMat);
+
+      tint.position.z += 0.04; // petit offset pour éviter tout z-fighting
+
+      tint.visible = false;    // on n’affiche que pour le code actif
+
+      m.add(tint);
+
+      m.userData.tint = tint;
+
+
+
+      m.rotation.set(0,0,0); m.position.set(cx,cy,cz);
+      if(emplacementCode==='superieur'){ m.position.set(cx, cy+Hmax/2+eps, cz); m.rotation.set(-Math.PI/2, 0, 0); }
+      else if(emplacementCode==='droite'){ m.position.set(cx+Wmax/2+eps, cy, cz); m.rotation.set(0, -Math.PI/2, 0); }
+      else if(emplacementCode==='gauche'){ m.position.set(cx-Wmax/2-eps, cy, cz); m.rotation.set(0, +Math.PI/2, 0); }
+      else if(emplacementCode==='avant'){ m.position.set(cx, cy, cz-Lmax/2-eps); m.rotation.set(0, Math.PI, 0); }
+      else { m.position.set(cx, cy, cz+Lmax/2+eps); m.rotation.set(0, 0, 0); }
+      const angle=THREE.MathUtils.degToRad(((angleDeg||0)%360)); m.rotateZ(angle);
+      if(manual){ const axes = faceAxesUV(emplacementCode); m.position.add(axes.u.clone().multiplyScalar(offsetUV.u||0)); m.position.add(axes.v.clone().multiplyScalar(offsetUV.v||0)); }
+      if(g.codeMesh){ g.group.remove(g.codeMesh); dispose(g.codeMesh); g.codeMesh=null; } g.codeMesh=m; g.group.add(m);
+  // add thin outline frame for highlight
+ const edgesGeo = new THREE.EdgesGeometry(geo);
+ const frameMat = new THREE.LineBasicMaterial({color:0x64748b, transparent:true, opacity:0.35});
+ const frame = new THREE.LineSegments(edgesGeo, frameMat);
+ frame.renderOrder = 10;
+ m.add(frame);
+ m.userData.frame = frame;
+ /* idx set in multi only */
+      lastFaceInfo = { center: faceCenter(emplacementCode, dims), normal: faceNormal(emplacementCode), axes: faceAxesUV(emplacementCode) };
+      return {mesh:m, wMm, hMm};
+    }
+
+    function placeOneCodeMesh(symbologie, data, moduleMm, maxWidthMm, emplacementCode, angleDeg, dims, offsetUV={u:0,v:0}, idx=null){
+  const {canvas,wMm,hMm}=makeCodeCanvas(symbologie, data, moduleMm, maxWidthMm);
+  const tex=new THREE.CanvasTexture(canvas); tex.minFilter=THREE.LinearFilter; tex.magFilter=THREE.NearestFilter; tex.needsUpdate=true;
+
+  // Géométrie + mesh de SURFACE du code
+  const geo=new THREE.PlaneGeometry(Math.max(1,wMm), Math.max(1,hMm));
+  const mat=new THREE.MeshBasicMaterial({map:tex, transparent:false, color:0xffffff, side:THREE.DoubleSide});
+  const m=new THREE.Mesh(geo,mat);
+
+  const eps=0.8; const {Wmax,Hmax,Lmax}=dims;
+  const cx=g.pieceMax.position.x, cy=g.pieceMax.position.y, cz=g.pieceMax.position.z;
+
+  m.rotation.set(0,0,0); m.position.set(cx,cy,cz);
+  if(emplacementCode==='superieur'){ m.position.set(cx, cy+Hmax/2+eps, cz); m.rotation.set(-Math.PI/2, 0, 0); }
+  else if(emplacementCode==='droite'){ m.position.set(cx+Wmax/2+eps, cy, cz); m.rotation.set(0, -Math.PI/2, 0); }
+  else if(emplacementCode==='gauche'){ m.position.set(cx-Wmax/2-eps, cy, cz); m.rotation.set(0, +Math.PI/2, 0); }
+  else if(emplacementCode==='avant'){ m.position.set(cx, cy, cz-Lmax/2-eps); m.rotation.set(0, Math.PI, 0); }
+  else { m.position.set(cx, cy, cz+Lmax/2+eps); m.rotation.set(0, 0, 0); }
+
+  const angle=THREE.MathUtils.degToRad(((angleDeg||0)%360)); m.rotateZ(angle);
+
+  // Offset U/V (multi)
+  const axes = faceAxesUV(emplacementCode);
+  m.position.add(axes.u.clone().multiplyScalar(offsetUV.u||0));
+  m.position.add(axes.v.clone().multiplyScalar(offsetUV.v||0));
+
+  g.group.add(m);
+
+  // === CADRE (frame) ===
+  const edgesGeo = new THREE.EdgesGeometry(geo);
+  const frameMat = new THREE.LineBasicMaterial({color:0x64748b, transparent:true, opacity:0.35});
+  const frame = new THREE.LineSegments(edgesGeo, frameMat);
+  frame.renderOrder = 10;
+  frame.position.z += 0.03;           // petit décalage pour éviter z-fighting
+  m.add(frame);
+  m.userData.frame = frame;
+
+  // === (option) HALO discret (backplate) ===
+  // -> utile pour détacher visuellement le contour selon l’angle
+  const backMat = new THREE.MeshBasicMaterial({
+    color: 0x22c55e, transparent: true, opacity: 0.0, depthWrite: false
+  });
+  const back = new THREE.Mesh(geo.clone(), backMat);
+  back.position.z += 0.02;
+  back.visible = false;
+  m.add(back);
+  m.userData.back = back;
+
+  // === VOILE VERT TRANSLUCIDE (tint) SUR LA SURFACE ===
+  const tintMat = new THREE.MeshBasicMaterial({
+    color: 0x22c55e, transparent: true, opacity: 0.18,  // 0.12–0.25 selon ton goût
+    depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide
+  });
+  const tint = new THREE.Mesh(geo.clone(), tintMat);
+  tint.position.z += 0.04;            // au-dessus du code → pas de z-fighting
+  tint.visible = false;               // on n’affiche QUE pour l’actif
+  m.add(tint);
+  m.userData.tint = tint;
+
+  // idx (multi only)
+  if (idx != null) m.userData.idx = idx;
+
+  return {mesh:m, wMm, hMm};
+}
+
+    function placeMultiCodes(codes, moduleIn, largeurMaxMm, dims){
+      // Nettoyer anciens
+      if (g.codeMeshes && g.codeMeshes.length){ for(const m of g.codeMeshes){ try{ g.group.remove(m.mesh); dispose(m.mesh); }catch(e){} } }
+      g.codeMeshes = [];
+      const GAP = parseFloat(document.getElementById('multiGap').value)||3;
+      // Grouper par face
+      const groups = {superieur:[], droite:[], gauche:[], avant:[], arriere:[]};
+      for(const c of codes){ if(groups[c.emplacement]) groups[c.emplacement].push(c); }
+      for(const face of Object.keys(groups)){
+        const list = groups[face]; if(!list.length) continue;
+        // Connaître les hauteurs pour centrage
+        const sizes = list.map(c=>{ const is2D = ['DATAMATRIX','QRCODE','PDF417','AZTEC','MAXICODE'].includes(c.symbologie); const moduleEff = is2D ? moduleIn : effectiveModule1D(c.symbologie, c.data, moduleIn, largeurMaxMm); const canvasInfo = makeCodeCanvas(c.symbologie, c.data, moduleEff, largeurMaxMm); return {hMm: canvasInfo.hMm, moduleEff}; });
+        const totalH = sizes.reduce((s,a)=>s+a.hMm,0) + GAP*(sizes.length-1);
+        let base = - totalH/2;
+        for(let i=0;i<list.length;i++){
+          const c = list[i]; const {hMm, moduleEff} = sizes[i]; const centerOfThis = base + hMm/2; base += hMm + GAP;
+          // Offset utilisateur spécifique du code idx
+          const off = STATE.multiOffsets[c.idx] || {u:0,v:0};
+          const res = placeOneCodeMesh(c.symbologie, c.data, moduleEff, largeurMaxMm, face, c.orientation, dims, {u:off.u, v:centerOfThis + off.v}, c.idx);
+          g.codeMeshes.push(Object.assign({idx:c.idx}, res));
+        }
+      }
+    }
+
+    function facePlaneAndAxis(emplacementCode, dims){ const {Wmax,Hmax,Lmax}=dims; const cx=g.pieceMax.position.x, cy=g.pieceMax.position.y, cz=g.pieceMax.position.z; if(emplacementCode==='superieur') return { axis:'y', plane: cy+Hmax/2, sign:-1 }; if(emplacementCode==='droite') return { axis:'x', plane: cx+Wmax/2, sign:-1 }; if(emplacementCode==='gauche') return { axis:'x', plane: cx-Wmax/2, sign:+1 }; if(emplacementCode==='avant') return { axis:'z', plane: cz-Lmax/2, sign:+1 }; return { axis:'z', plane: cz+Lmax/2, sign:-1 }; }
+    function distanceFromReaderToFace(emplacementCode, dims){ if(!g.fovAnchor) return 100; const anchor=new THREE.Vector3(); g.fovAnchor.getWorldPosition(anchor); const {axis,plane,sign}=facePlaneAndAxis(emplacementCode,dims); let d=0; if(axis==='x') d = (plane - anchor.x) * (sign>0? 1:-1); else if(axis==='y') d = (plane - anchor.y) * (sign>0? 1:-1); else d = (plane - anchor.z) * (sign>0? 1:-1); return Math.max(1, Math.abs(d)); }
+    function getAngleDeg(){ return parseFloat(document.getElementById('orientationCode').value) || 0; }
+
+    function readMultiCodesFromUI(){ const lst = document.querySelectorAll('[data-code-item]'); const codes = []; lst.forEach(el=>{ const idx = parseInt(el.getAttribute('data-code-item')); const sym = el.querySelector(`[data-symb="${idx}"]`).value; const dat = el.querySelector(`[data-data="${idx}"]`).value || ''; const plc = el.querySelector(`[data-place="${idx}"]`).value; const ang = parseFloat(el.querySelector(`[data-ang="${idx}"]`).value) || 0; codes.push({idx, symbologie: sym, data: dat, emplacement: plc, orientation: ang}); }); return codes; }
+
+    function aggregatedNeedsForMulti(codes, moduleIn, largeurMaxMm){ let Hneed=0, Vneed=0, is2D=false, moduleEff=0; for(const c of codes){ const needs = orientedNeeds(c.symbologie, c.orientation, largeurMaxMm); Hneed = Math.max(Hneed, needs.Hneed); Vneed = Math.max(Vneed, needs.Vneed); const is2D_i = needs.is2D; is2D = is2D || is2D_i; const m_i = is2D_i ? moduleIn : effectiveModule1D(c.symbologie, c.data, moduleIn, largeurMaxMm); moduleEff = Math.max(moduleEff, m_i); } return {Hneed, Vneed, is2D, moduleEff}; }
+
+    function updateFOVFromReader(){
+      if(!g.lec || !g.pieceMax) return;
+      const Wmax=+document.getElementById('largeurMin').value || 200; const Hmax=+document.getElementById('hauteurMin').value || 100; const Lmax=+document.getElementById('longueurMin').value || 150; const largeurMaxMm=+document.getElementById('longueurCode').value || 120; const moduleIn=+document.getElementById('largeurBarre').value || 0.4; const mode=document.getElementById('modeCode').value;
+      let needs, displayFace, d;
+      if(mode==='multi'){
+        const codes = readMultiCodesFromUI(); needs = aggregatedNeedsForMulti(codes, moduleIn, largeurMaxMm); displayFace = (codes[0] ? codes[0].emplacement : 'superieur'); d = distanceFromReaderToFace(displayFace, {Wmax,Hmax,Lmax});
+      } else {
+        const emplacementCode=document.getElementById('emplacementCode').value; const symbologie=document.getElementById('symbologie').value; const angleDeg=getAngleDeg(); needs = orientedNeeds(symbologie, angleDeg, largeurMaxMm); displayFace = emplacementCode; d = distanceFromReaderToFace(emplacementCode, {Wmax,Hmax,Lmax});
+      }
+      const F = fovAt(STATE.model, d); const R = resAt(STATE.model, d, needs.is2D); const okFOV = (F.H >= needs.Hneed && F.V >= needs.Vneed); const okRes = (R <= STATE.moduleEff); const ok = okFOV && okRes;
+      if(g.pyramid){ g.fovAnchor.remove(g.pyramid); dispose(g.pyramid); g.pyramid=null; }
+      const color = ok ? 0x3b82f6 : 0xef4444; g.pyramid = fovPyramid(F.H, F.V, d, color); g.fovAnchor.add(g.pyramid);
+      const kpiPanel=document.getElementById('panelKPI'); if(kpiPanel){ kpiPanel.innerHTML = `<div class="kpi-grid">
+        <div class="kpi-lab">Modèle (sélection)</div><div class="kpi-val"><b>${STATE.model}</b>${STATE.selectedModel!=='AUTO' ? "" : " (auto)"}</div>
+        <div class="kpi-lab">Proposé</div><div class="kpi-val">${STATE.recommendedModel}</div>
+        <div class="kpi-lab">Angle</div><div class="kpi-val">${STATE.modeCode==='multi' ? '— (multi)' : (Math.round(getAngleDeg())+'°')}</div>
+        <div class="kpi-lab">Distance</div><div class="kpi-val">${Math.round(d)} mm</div>
+        <div class="kpi-lab">FOV @d</div><div class="kpi-val">${Math.round(F.H)}×${Math.round(F.V)} mm</div>
+        <div class="kpi-lab">Besoins</div><div class="kpi-val">${STATE.Hneed}×${STATE.Vneed} mm</div>
+        <div class="kpi-lab">Résolution @d</div><div class="kpi-val">${R.toFixed(3)} mm</div>
+        <div class="kpi-lab">Module demandé</div><div class="kpi-val">${STATE.moduleEff.toFixed(3)} mm</div>
+        <div class="kpi-lab">Fenêtre</div><div class="kpi-val">[${STATE.dMin ?? '–'} ; ${STATE.dMax ?? '–'}] mm</div>
+        <div class="kpi-lab">Statut</div><div class="kpi-val kpi-status ${ok ? 'ok':'ko'}">${ok ? 'OK' : 'KO'}        <div class="kpi-lab">Angles lecteur</div><div class="kpi-val">Rx=${Math.round(STATE.lecAngX||0)}° | Ry=${Math.round(STATE.lecAngY||0)}° | Rz=${Math.round(STATE.lecAngZ||0)}°</div>
+      </div>`; }
+      drawAllDimensions(displayFace, {Wmax,Hmax,Lmax});
+    }
+
+    function update3D(){
+      clearDims(); if(g.group){ dispose(g.group); scene.remove(g.group); }
+      g={group:new THREE.Group(), lec:null, fovAnchor:null, pieceMax:null, conveyor:null, pyramid:null, dims:null, codeMesh:null, codeMeshes:[]}; scene.add(g.group);
+      const LC=+document.getElementById('largeurConvoyeur').value || 600; const HC=+document.getElementById('hauteurConvoyeur').value || 750; const Lmin=+document.getElementById('longueurMin').value || 150; const Wmin=+document.getElementById('largeurMin').value || 200; const Hmin=+document.getElementById('hauteurMin').value || 100; const Lmax=Lmin, Wmax=Wmin, Hmax=Hmin; const moduleIn=+document.getElementById('largeurBarre').value || 0.4; const largeurMaxMm=+document.getElementById('longueurCode').value || 120; const mode=document.getElementById('modeCode').value; STATE.modeCode = mode;
+
+      let needs, is2D, moduleEff, emplacementForReader, angleDegSingle=0;
+      if(mode==='multi'){
+        const codes = readMultiCodesFromUI(); ensureMultiOffsets(codes.length);
+        const agg = aggregatedNeedsForMulti(codes, moduleIn, largeurMaxMm); needs={Hneed:agg.Hneed, Vneed:agg.Vneed}; is2D = agg.is2D; moduleEff = agg.moduleEff; emplacementForReader = codes[0] ? codes[0].emplacement : 'superieur';
+      } else {
+        const symbologie=document.getElementById('symbologie').value; const dataStr=document.getElementById('codeData').value || ''; angleDegSingle=getAngleDeg(); const oriented = orientedNeeds(symbologie, angleDegSingle, largeurMaxMm); is2D = oriented.is2D; moduleEff = is2D ? moduleIn : effectiveModule1D(symbologie, dataStr, moduleIn, largeurMaxMm); needs={Hneed:oriented.Hneed, Vneed:oriented.Vneed}; emplacementForReader = document.getElementById('emplacementCode').value;
+      }
+
+      let bestRow = null; for (const m of Object.keys(LECTEURS_DATA)) { const r = distanceParfaiteModele(m, moduleEff, needs.Hneed, needs.Vneed, is2D); if (r) { if (!bestRow || r.d < bestRow.d) bestRow = { model: m, ...r }; } }
+      const recommendedModel = bestRow ? bestRow.model : 'SR-X300'; let modele = recommendedModel; let distance = bestRow ? bestRow.d : 100; const userSelectEl = document.getElementById('modeleLecteur'); const userSelected = userSelectEl ? userSelectEl.value : 'AUTO'; if (userSelected && userSelected !== 'AUTO') { modele = userSelected; const rSel = distanceParfaiteModele(modele, moduleEff, needs.Hneed, needs.Vneed, is2D); distance = rSel ? rSel.d : 100; }
+      const { dMin, dMax } = validWindow(modele, moduleEff, needs.Hneed, needs.Vneed, is2D);
+      STATE.selectedModel = userSelected || 'AUTO'; STATE.recommendedModel = recommendedModel; STATE.model = modele; STATE.is2D = is2D; STATE.moduleEff = moduleEff; STATE.Hneed = needs.Hneed; STATE.Vneed = needs.Vneed; STATE.dAuto = distance; STATE.dMin = dMin; STATE.dMax = dMax; STATE.angle = angleDegSingle;
+
+      const conveyorDepth=Math.max(Lmax*1.4,800); g.conveyor=mmBox(LC,40,conveyorDepth,0x6b7280); g.conveyor.position.set(0,20,0); g.group.add(g.conveyor);
+      g.pieceMax=mmBox(Wmax,Hmax,Lmax,0xf59e0b); g.pieceMax.position.set(0,40+Hmax/2,0); g.group.add(g.pieceMax);
+      g.lec=lectorBox(); g.fovAnchor=new THREE.Object3D(); g.fovAnchor.position.set(0,0,40); g.lec.add(g.fovAnchor); g.group.add(g.lec); addMiniMarker(); addLocalAxesMarker();
+      centerReader(emplacementForReader, STATE.dAuto, 40, {Wmax,Hmax,Lmax});
+
+      updateFOVFromReader();
+      if(mode==='multi'){
+        const codes = readMultiCodesFromUI(); placeMultiCodes(codes, moduleIn, largeurMaxMm, {Wmax,Hmax,Lmax}); highlightActiveCodeIn3D();
+      } else {
+        const symbologie=document.getElementById('symbologie').value; const dataStr=document.getElementById('codeData').value || ''; const emplacementCode=document.getElementById('emplacementCode').value; const angleDeg=getAngleDeg(); placeCodeOnPiece(symbologie, dataStr, STATE.moduleEff, largeurMaxMm, emplacementCode, angleDeg, {Wmax,Hmax,Lmax}, STATE.codeManual, STATE.codeOffset);
+      }
+      drawAllDimensions(emplacementForReader, {Wmax,Hmax,Lmax}); applyReaderAnglesOnly(); frameAll(); syncSliders(); syncCodeOffsetUI(); updateActiveCodeInfo();
+    }
+
+    function frameAll(){ const box=new THREE.Box3().setFromObject(g.group); const size=new THREE.Vector3(); const center=new THREE.Vector3(); box.getSize(size); box.getCenter(center); const maxDim=Math.max(size.x,size.y,size.z); const fitDist=maxDim/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov*0.5))); const dir=new THREE.Vector3(1,0.7,1).normalize(); camera.position.copy(center.clone().add(dir.multiplyScalar(fitDist*1.6 + 400))); camera.near=1; camera.far=20000; camera.updateProjectionMatrix(); controls.target.copy(center); controls.update(); }
+
+    function setVal(id, v){ const el=document.getElementById(id); if(!el) return; el.value = String(Math.round(v)); const out=document.getElementById(id+"v"); if(out) out.textContent = Math.round(v); }
+    function bindSlider(id, fn){ const el=document.getElementById(id); el.addEventListener('input', ()=>{ fn(parseFloat(el.value) || 0); const out=document.getElementById(id+"v"); if(out) out.textContent=el.value; updateFOVFromReader(); }); }
+    function syncSliders(){ if(!g.lec) return; setVal('lecX', g.lec.position.x); setVal('lecY', g.lec.position.y); setVal('lecZ', g.lec.position.z); setVal('lecAngX', STATE.lecAngX||0); setVal('lecAngY', STATE.lecAngY||0); setVal('lecAngZ', STATE.lecAngZ||0); setVal('minX', g.pieceMax.position.x); setVal('minY', g.pieceMax.position.y); setVal('minZ', g.pieceMax.position.z); }
+
+    bindSlider('lecX', v=>{ g.lec.position.x = v; }); bindSlider('lecY', v=>{ g.lec.position.y = Math.max(0, v); }); bindSlider('lecZ', v=>{ g.lec.position.z = v; });
+    bindSlider('lecAngX', v=>{ STATE.lecAngX = v; applyReaderAnglesOnly(); updateFOVFromReader(); redrawDims(); });
+    bindSlider('lecAngY', v=>{ STATE.lecAngY = v; applyReaderAnglesOnly(); updateFOVFromReader(); redrawDims(); });
+    bindSlider('lecAngZ', v=>{ STATE.lecAngZ = v; applyReaderAnglesOnly(); updateFOVFromReader(); redrawDims(); });
+    bindSlider('lecAngX', v => { STATE.lecAngX = v; applyReaderAnglesOnly(); updateFOVFromReader(); redrawDims(); updateAngleBadge(); });
+    bindSlider('lecAngY', v => { STATE.lecAngY = v; applyReaderAnglesOnly(); updateFOVFromReader(); redrawDims(); updateAngleBadge(); });
+    bindSlider('lecAngZ', v => { STATE.lecAngZ = v; applyReaderAnglesOnly(); updateFOVFromReader(); redrawDims(); updateAngleBadge(); });
+
+    bindSlider('minX', v => { g.pieceMax.position.x = v; recenterFromUI(); }); bindSlider('minY', v => { g.pieceMax.position.y = Math.max(0, v); recenterFromUI(); }); bindSlider('minZ', v => { g.pieceMax.position.z = v; recenterFromUI(); });
+
+    const recenterFromUI = ()=>{ const emplacementCode=document.getElementById('emplacementCode').value; const Wmax=+document.getElementById('largeurMin').value || 200; const Hmax=+document.getElementById('hauteurMin').value || 100; const Lmax=+document.getElementById('longueurMin').value || 150; const mode=document.getElementById('modeCode').value; let face = emplacementCode; if(mode==='multi'){ const codes = readMultiCodesFromUI(); face = codes[0] ? codes[0].emplacement : emplacementCode; } centerReader(face, STATE.dAuto, 40, {Wmax,Hmax,Lmax}); addMiniMarker(); addLocalAxesMarker(); applyReaderAnglesOnly(); syncSliders(); updateFOVFromReader(); const largeurMaxMm=+document.getElementById('longueurCode').value || 120; const moduleIn=+document.getElementById('largeurBarre').value || 0.4; if(mode==='multi'){ const codes = readMultiCodesFromUI(); placeMultiCodes(codes, moduleIn, largeurMaxMm, {Wmax,Hmax,Lmax}); highlightActiveCodeIn3D(); } else { const symbologie=document.getElementById('symbologie').value; const dataStr=document.getElementById('codeData').value || ''; const angleDeg=getAngleDeg(); placeCodeOnPiece(symbologie, dataStr, STATE.moduleEff, largeurMaxMm, emplacementCode, angleDeg, {Wmax,Hmax,Lmax}, STATE.codeManual, STATE.codeOffset); } };
+
+    function redrawDims(){ if(!g.pieceMax || !g.lec) return; const Wmax=+document.getElementById('largeurMin').value || 200; const Hmax=+document.getElementById('hauteurMin').value || 100; const Lmax=+document.getElementById('longueurMin').value || 150; const mode=document.getElementById('modeCode').value; let face=document.getElementById('emplacementCode').value; if(mode==='multi'){ const codes=readMultiCodesFromUI(); if(codes[0]) face=codes[0].emplacement; } drawAllDimensions(face, {Wmax,Hmax,Lmax}); }
+
+    function updateCodeUIEnabled(){ const mode = STATE.modeCode; const en = (mode==='single' && STATE.codeManual) || (mode==='multi'); document.getElementById('codeU').disabled = !en; document.getElementById('codeV').disabled = !en; }
+
+    function getMultiCount(){ const v = parseInt(document.getElementById('multiCount').value)||2; return Math.min(30, Math.max(2, v)); }
+    function getActiveCodeIndex(){ const sel=document.getElementById('activeCodeSelect'); const idx = parseInt(sel && sel.value || '1')||1; return idx; }
+
+    function syncCodeOffsetUI(){ if(STATE.modeCode==='multi'){ const idx = getActiveCodeIndex(); ensureMultiOffsets(getMultiCount()); const off = STATE.multiOffsets[idx] || {u:0,v:0}; document.getElementById('codeU').value = String(Math.round(off.u)); document.getElementById('codeV').value = String(Math.round(off.v)); } else { document.getElementById('codeU').value = String(Math.round(STATE.codeOffset.u)); document.getElementById('codeV').value = String(Math.round(STATE.codeOffset.v)); } }
+
+    function updateActiveCodeInfo(){ const info = document.getElementById('activeCodeInfo'); if(STATE.modeCode==='multi'){ const idx = getActiveCodeIndex(); info.textContent = `Mode multi : Code actif #${idx} (curseurs U/V)`; } else { info.textContent = 'Mode multi : utilisez le sélecteur « Code actif » dans la colonne de gauche.'; } }
+
+ function highlightActiveCodeIn3D(){
+  try{
+    const mode = document.getElementById('modeCode')?.value;
+    if(!g || !g.codeMeshes) return;
+
+    // En mode simple : tout masquer (cadres / halos / voiles)
+    if(mode !== 'multi'){
+      g.codeMeshes.forEach(o => {
+        const f = o.mesh?.userData?.frame; if (f) f.visible = false;
+        const b = o.mesh?.userData?.back;  if (b) b.visible = false;
+        const t = o.mesh?.userData?.tint;  if (t) t.visible = false;
+      });
+      if (g.codeMesh && g.codeMesh.userData){
+        if (g.codeMesh.userData.frame) g.codeMesh.userData.frame.visible = false;
+        if (g.codeMesh.userData.back)  g.codeMesh.userData.back.visible  = false;
+        if (g.codeMesh.userData.tint)  g.codeMesh.userData.tint.visible  = false;
+      }
+      return;
+    }
+
+    // Mode multi : code actif
+    const activeIdx = parseInt((document.getElementById('activeCodeSelect')?.value) || '1', 10) || 1;
+
+    g.codeMeshes.forEach(o => {
+      const frame = o.mesh?.userData?.frame;
+      const back  = o.mesh?.userData?.back;   // halo (facultatif)
+      const tint  = o.mesh?.userData?.tint;   // voile vert (surface)
+
+      if(!frame || !frame.material) return;
+
+      // Toujours rendre le frame visible en multi
+      frame.visible = true;
+
+      if (o.idx === activeIdx){
+        // --- Cadre ACTIF : vert bien visible mais non opaque
+        const mat = frame.material;
+        mat.color.setHex(0x22c55e);      // vert
+        mat.transparent = true;
+        mat.opacity = 0.80;              // augmente si tu veux encore plus visible (0.7–0.9)
+        mat.depthTest = true;
+        mat.depthWrite = false;          // n'occulte pas le code
+        mat.blending = THREE.NormalBlending;
+        mat.needsUpdate = true;
+
+        // --- Voile vert ACTIF : teinte la surface sans masquer le code
+        if (tint){
+          tint.visible = true;
+          if (tint.material){
+            tint.material.transparent = true;
+            tint.material.opacity = 0.18;   // 0.12–0.25 selon ton goût
+            tint.material.depthWrite = false;
+            tint.material.blending = THREE.NormalBlending;
+            tint.material.needsUpdate = true;
+          }
+        }
+
+        // --- Halo ACTIF (optionnel) : discret pour détacher le code
+        if (back){
+          back.visible = true;
+          if (back.material){
+            back.material.transparent = true;
+            back.material.opacity = 0.12;   // 0.10–0.20
+            back.material.depthWrite = false;
+            back.material.needsUpdate = true;
+          }
+          back.scale.set(1.04, 1.04, 1.0);  // léger dépassement
+        }
+
+      } else {
+        // --- Cadre INACTIF : gris discret
+        const mat = frame.material;
+        mat.color.setHex(0x64748b);
+        mat.transparent = true;
+        mat.opacity = 0.30;                // discret
+        mat.depthWrite = false;
+        mat.blending = THREE.NormalBlending;
+        mat.needsUpdate = true;
+
+        // Voile vert OFF pour les inactifs
+        if (tint) tint.visible = false;
+
+        // Halo très faible (ou cache-le si tu préfères)
+        if (back){
+          back.visible = true;
+          if (back.material){
+            back.material.transparent = true;
+            back.material.opacity = 0.06;  // quasi invisible
+            back.material.depthWrite = false;
+            back.material.needsUpdate = true;
+          }
+          back.scale.set(1.02, 1.02, 1.0);
+        }
+      }
+    });
+  }catch(e){ /* noop */ }
+}
+
+
+
+ function highlightActiveCodeBlock(){
+   try{
+     const sel = document.getElementById('activeCodeSelect');
+     if(!sel) return;
+     const activeIdx = parseInt(sel.value || '1') || 1;
+     document.querySelectorAll('[data-code-item]').forEach(el=>{
+       const idx = parseInt(el.getAttribute('data-code-item')) || 0;
+       if(idx === activeIdx) el.classList.add('active'); else el.classList.remove('active');
+     });
+   }catch(e){ /* noop */ }
+ }
+
+
+    function redrawCodeOnly(){ const Wmax=+document.getElementById('largeurMin').value || 200; const Hmax=+document.getElementById('hauteurMin').value || 100; const Lmax=+document.getElementById('longueurMin').value || 150; const emplacementCode=document.getElementById('emplacementCode').value; const symbologie=document.getElementById('symbologie').value; const dataStr=document.getElementById('codeData').value || ''; const largeurMaxMm=+document.getElementById('longueurCode').value || 120; const angleDeg=getAngleDeg(); placeCodeOnPiece(symbologie, dataStr, STATE.moduleEff, largeurMaxMm, emplacementCode, angleDeg, {Wmax,Hmax,Lmax}, STATE.codeManual, STATE.codeOffset); }
+    function redrawMultiOnly(){ const Wmax=+document.getElementById('largeurMin').value || 200; const Hmax=+document.getElementById('hauteurMin').value || 100; const Lmax=+document.getElementById('longueurMin').value || 150; const largeurMaxMm=+document.getElementById('longueurCode').value || 120; const moduleIn=+document.getElementById('largeurBarre').value || 0.4; const codes = readMultiCodesFromUI(); ensureMultiOffsets(codes.length); placeMultiCodes(codes, moduleIn, largeurMaxMm, {Wmax,Hmax,Lmax}); highlightActiveCodeIn3D(); updateFOVFromReader(); }
+
+    function enableCodeDrag(){ const canvas = renderer.domElement; canvas.addEventListener('mousedown', (e)=>{ if(STATE.modeCode!=='single' || !STATE.codeManual || !g.codeMesh) return; const rect = canvas.getBoundingClientRect(); mouseN.x = ((e.clientX - rect.left) / rect.width) * 2 - 1; mouseN.y = -((e.clientY - rect.top) / rect.height) * 2 + 1; raycaster.setFromCamera(mouseN, camera); const hits = raycaster.intersectObject(g.codeMesh, true); if(hits && hits.length>0){ const emplacementCode=document.getElementById('emplacementCode').value; const Wmax=+document.getElementById('largeurMin').value || 200; const Hmax=+document.getElementById('hauteurMin').value || 100; const Lmax=+document.getElementById('longueurMin').value || 150; const center = faceCenter(emplacementCode, {Wmax,Hmax,Lmax}); const normal = faceNormal(emplacementCode); dragPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, center); lastFaceInfo = { center, normal, axes: faceAxesUV(emplacementCode) }; dragActive = true; } }); canvas.addEventListener('mousemove', (e)=>{ if(!dragActive || !dragPlane) return; const rect = canvas.getBoundingClientRect(); mouseN.x = ((e.clientX - rect.left) / rect.width) * 2 - 1; mouseN.y = -((e.clientY - rect.top) / rect.height) * 2 + 1; raycaster.setFromCamera(mouseN, camera); const p = new THREE.Vector3(); if(raycaster.ray.intersectPlane(dragPlane, p)){ const d = p.clone().sub(lastFaceInfo.center); const u = d.dot(lastFaceInfo.axes.u); const v = d.dot(lastFaceInfo.axes.v); STATE.codeOffset.u = u; STATE.codeOffset.v = v; syncCodeOffsetUI(); redrawCodeOnly(); } }); window.addEventListener('mouseup', ()=>{ dragActive = false; dragPlane = null; }); }
+
+    // === UI Multi ===
+    function toggleMultiUI(){ const mode = document.getElementById('modeCode').value; const multi = document.getElementById('multiConfig'); const step3 = document.getElementById('step3Block'); multi.style.display = (mode==='multi') ? 'block' : 'none'; if(step3){ step3.style.display = (mode==='multi') ? 'none' : 'block'; } if(mode==='multi'){ document.getElementById('codeManual').checked = false; STATE.codeManual=false; } updateCodeUIEnabled(); updateActiveCodeInfo(); highlightActiveCodeBlock(); highlightActiveCodeIn3D(); }
+
+    function buildMultiUI(){
+      const countEl = document.getElementById('multiCount'); const gapEl = document.getElementById('multiGap'); const listEl = document.getElementById('multiCodeList'); const activeSel = document.getElementById('activeCodeSelect');
+      function rebuild(){
+        const n = getMultiCount();
+        // Préserver offsets existants
+        ensureMultiOffsets(n);
+        listEl.innerHTML = '';
+        const symSelPrototype = document.getElementById('symbologie'); const placePrototype = document.getElementById('emplacementCode');
+        for (let i = 1; i <= n; i++) {
+
+          const wrap = document.createElement('div');
+
+          wrap.className = 'code-block';
+
+          wrap.setAttribute('data-code-item', String(i));
+
+
+          wrap.innerHTML = `
+
+          <h4>Code #${i}</h4>
+
+
+    
+          <label>Symbologie</label>
+    
+          <select data-symb="${i}">${symSelPrototype.innerHTML}</select>
+
+    
+          <label>Données à encoder</label>
+    
+          <input type="text" data-data="${i}" value="DATA-${i}" />
+
+    
+          <!-- Emplacement -->
+    
+          <label>Emplacement</label>
+    
+          <select data-place="${i}">${placePrototype.innerHTML}</select>
+
+    
+          <!-- Orientation sous Emplacement -->
+    
+          <label>Orientation (°)</label>
+    
+          <input type="number" data-ang="${i}" value="0" min="0" max="359" step="1" />
+
+    
+          <div class="row-btns" data-angshort="${i}">
+    
+            <button type="button" class="btn-mini" data-ang="0">0°</button>
+    
+            <button type="button" class="btn-mini" data-ang="90">90°</button>
+    
+            <button type="button" class="btn-mini" data-ang="180">180°</button>
+    
+            <button type="button" class="btn-mini" data-ang="270">270°</button>
+    
+            <button type="button" class="btn-mini blue" data-step="-90">↶ -90°</button>
+    
+            <button type="button" class="btn-mini blue" data-step="90">↷ +90°</button>
+    
+            </div>
+  
+            `;
+
+  
+            listEl.appendChild(wrap);
+
+          }
+        // Délégation d'événements
+        listEl.querySelectorAll('select,input').forEach(el=>{ el.addEventListener('input', ()=>{ rebuildActiveCodeSelect();
+      highlightActiveCodeBlock(); update3D(); }); el.addEventListener('change', ()=>{ rebuildActiveCodeSelect();
+      highlightActiveCodeBlock(); update3D(); highlightActiveCodeBlock(); }); });
+        // Boutons raccourcis orientation par bloc
+        listEl.querySelectorAll('[data-angshort]').forEach(container=>{
+          const idx = container.getAttribute('data-angshort');
+          const input = listEl.querySelector(`[data-ang="${idx}"]`);
+          container.querySelectorAll('button').forEach(btn=>{
+            btn.addEventListener('click', ()=>{
+              const ang = btn.getAttribute('data-ang'); const step = btn.getAttribute('data-step');
+              let val = parseFloat(input.value)||0; if(ang!==null) val=parseFloat(ang)||0; if(step!==null) val += (parseFloat(step)||0); val=((val%360)+360)%360; input.value=String(Math.round(val)); update3D();
+            });
+          });
+        });
+        rebuildActiveCodeSelect();
+      highlightActiveCodeBlock();
+      }
+      function rebuildActiveCodeSelect(){
+        const codes = readMultiCodesFromUI(); const prev = parseInt(activeSel.value)||1; activeSel.innerHTML='';
+        codes.forEach(c=>{ const opt=document.createElement('option'); opt.value=String(c.idx); opt.textContent=`Code #${c.idx} — ${c.emplacement} — ${c.symbologie}`; activeSel.appendChild(opt); });
+        const exists = codes.some(c=>c.idx===prev); activeSel.value = String(exists?prev:(codes[0]?codes[0].idx:1));
+        // Synchroniser sliders U/V sur le code actif
+        syncCodeOffsetUI(); updateActiveCodeInfo();
+      }
+      activeSel.addEventListener('change', ()=>{ syncCodeOffsetUI(); updateActiveCodeInfo(); highlightActiveCodeBlock(); highlightActiveCodeIn3D(); });
+      countEl.addEventListener('input', rebuild); gapEl.addEventListener('input', ()=>{ redrawMultiOnly(); });
+      rebuild();
+    }
+
+    
+    // Toggle left panel visibility
+    const btnToggleLeft = document.getElementById('btnToggleLeft');
+    function updateToggleLabel(){ /* labels handled by CSS */ }
+    if(btnToggleLeft){
+      btnToggleLeft.addEventListener('click', ()=>{
+        document.body.classList.toggle('lp-collapsed');
+        updateToggleLabel();
+        setTimeout(()=>{ onResize(); }, 60);
+      });
+    }
+    
+    // Toggle right panel visibility (sliders)
+    const btnToggleRight = document.getElementById('btnToggleRight');
+    function updateRightToggleLabel(){ /* handled by CSS */ }
+    if(btnToggleRight){
+      btnToggleRight.addEventListener('click', ()=>{
+        document.body.classList.toggle('rp-collapsed');
+        updateRightToggleLabel();
+        setTimeout(()=>{ onResize(); }, 60);
+      });
+    }
+        const btnAngReset = document.getElementById('lecAngReset');
+    if(btnAngReset){
+      btnAngReset.addEventListener('click', ()=>{
+        STATE.lecAngX = 0; STATE.lecAngY = 0; STATE.lecAngZ = 0;
+        const ids=['lecAngX','lecAngY','lecAngZ'];
+        const outs=['lecAngXv','lecAngYv','lecAngZv'];
+        ids.forEach((id,i)=>{ const el=document.getElementById(id); if(el){ el.value='0'; } const ov=document.getElementById(outs[i]); if(ov){ ov.textContent='0'; } });
+        recenterFromUI(); updateFOVFromReader(); redrawDims();
+      });
+    }
+    
+    // === Export PDF (via print) ===
+    function getValById(id){ const el=document.getElementById(id); if(!el) return ''; if(el.tagName==='SELECT' || el.tagName==='INPUT') return el.value; return (el.textContent||'').trim(); }
+    function collectLeftData(){
+      const d = {};
+
+
+      d.convoyeur = {
+
+        largeur: getValById('largeurConvoyeur'),
+
+        hauteur: getValById('hauteurConvoyeur'),
+
+        type:    getValById('typeLecture')
+
+      };
+
+
+  
+      d.piece = {
+  
+        L: getValById('longueurMin'),
+  
+        W: getValById('largeurMin'),
+  
+        H: getValById('hauteurMin')
+  
+      };
+
+  
+      d.modeLecture = getValById('modeCode');
+
+  
+      if (d.modeLecture === 'multi') {
+  
+        // ⬇️ Récupère la liste complète des codes depuis l’UI multi
+  
+        const codes = (typeof readMultiCodesFromUI === 'function') ? readMultiCodesFromUI() : [];
+  
+        d.multi = {
+  
+          count: getValById('multiCount'),
+  
+          gap:   getValById('multiGap'),
+  
+          actif: getValById('activeCodeSelect'),
+  
+          codes: codes.map(c => ({
+  
+            idx: c.idx,
+  
+            symbologie: c.symbologie,
+  
+            data: c.data || '',
+  
+            emplacement: c.emplacement,
+  
+            orientation: c.orientation
+  
+          }))
+  
+        };
+  
+      }
+
+  
+      d.code = {
+  
+        symbologie: getValById('symbologie'),
+  
+        modele:     getValById('modeleLecteur'),
+  
+        data:       getValById('codeData'),
+  
+        module:     getValById('largeurBarre'),
+  
+        largeurMax: getValById('longueurCode'),
+  
+        emplacement:getValById('emplacementCode'),
+  
+        orientation:getValById('orientationCode')
+  
+      };
+
+  
+      // Angles lecteur (depuis STATE si dispo)
+  
+      try {
+  
+        d.angles = {
+  
+          Rx: (STATE?.lecAngX ?? 0),
+  
+          Ry: (STATE?.lecAngY ?? 0),
+  
+          Rz: (STATE?.lecAngZ ?? 0)
+  
+        };
+  
+      } catch(e) {
+  
+        d.angles = {Rx:0, Ry:0, Rz:0};
+  
+      }
+
+  
+      return d;
+
+    }
+
+    function waitNextFrame(){ return new Promise(res=>requestAnimationFrame(()=>res())); }
+
+    
+
+async function captureSnapshots(){
+  if(!renderer || !camera || !controls){ return []; }
+  const snaps = [];
+  // Save original camera & controls
+  const orig = {
+    pos: camera.position.clone(),
+    quat: camera.quaternion.clone(),
+    target: controls.target.clone(),
+    near: camera.near, far: camera.far, fov: camera.fov
+  };
+
+  // Build a tight bounding box including piece + reader (fallback: whole group)
+  const box = new THREE.Box3();
+  try{
+    if (g.pieceMax) box.expandByObject(g.pieceMax);
+    if (g.lec)      box.expandByObject(g.lec);
+    if (box.isEmpty() && g.group) box.setFromObject(g.group);
+  }catch(e){ if (g && g.group) box.setFromObject(g.group); }
+
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size); box.getCenter(center);
+
+  // Generic fit to box that accounts for canvas aspect ratio
+  function fitToBoxFrom(dir){
+    // Ensure direction is valid
+    const nDir = dir.clone().normalize();
+    // Compute distance that fits both width and height given current aspect & fov
+    const vFOV = THREE.MathUtils.degToRad(camera.fov);        // vertical FOV in rad
+    const hFOV = 2*Math.atan(Math.tan(vFOV/2) * camera.aspect); // horizontal FOV
+    const pad = 1.06; // small padding to avoid clipping
+    const distV = (size.y/2) / Math.tan(vFOV/2);
+    const distH = (size.x/2) / Math.tan(hFOV/2);
+    const distD = (size.z/2); // depth safety when looking nearly edge-on
+    const dist = Math.max(distV, distH, distD) * pad + 80; // add a little offset
+
+    // Place camera
+    const pos = center.clone().add(nDir.multiplyScalar(dist));
+    camera.position.copy(pos);
+    controls.target.copy(center);
+    camera.near = 1; camera.far = 20000; camera.updateProjectionMatrix();
+    camera.lookAt(center);
+    controls.update();
+  }
+
+  // Views with robust directions
+  const views = [
+    {name:'Isométrique', dir: new THREE.Vector3( 1,  0.8,  1)},
+    {name:'Dessus',     dir: new THREE.Vector3( 0,  2.0,  0)},
+    {name:'Face',       dir: new THREE.Vector3( 0,  0.9,  2)},
+    {name:'Droite',     dir: new THREE.Vector3( 2,  0.9,  0)},
+  ];
+
+  function waitNextFrame(){ return new Promise(res=>requestAnimationFrame(()=>res())); }
+
+  // Render a couple of frames after moving the camera to ensure final pose
+  async function settleAndSnap(name){
+    renderer.render(scene,camera);
+    await waitNextFrame();
+    renderer.render(scene,camera);
+    await waitNextFrame();
+    return renderer.domElement.toDataURL('image/png');
+  }
+
+  for(const v of views){
+    fitToBoxFrom(v.dir);
+    const url = await settleAndSnap(v.name);
+    snaps.push({name:v.name, url});
+  }
+
+  // restore original cam/controls
+  controls.target.copy(orig.target); controls.update();
+  camera.position.copy(orig.pos); camera.quaternion.copy(orig.quat);
+  camera.near=orig.near; camera.far=orig.far; camera.fov=orig.fov; camera.updateProjectionMatrix();
+  renderer.render(scene,camera);
+  return snaps;
+}
+function escHTML(s){ return String(s).replace(/[&<>]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+
+    function buildReportHTML(data,kpiHTML,snaps){
+ const style=`<style>
+
+     h1{background:#1e3a8a;color:#fff;padding:12px 20px;border-radius:8px;}
+ .section{margin:20px 0;padding:16px;border-radius:12px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.1);}
+ .section h2{margin-top:0;background:#3b82f6;color:#fff;padding:8px 12px;border-radius:6px;}
+ .sub{background:#64748b;color:#fff;padding:6px 10px;border-radius:6px;margin-top:10px;}
+ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;padding:10px;}
+ dt{color:#334155;font-weight:600;}
+ dd{margin:0;}
+ .kpi{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:12px;}
+ .images{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px;}
+ figure{background:#fff;border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.15);padding:8px;}
+ figure img{width:100%;border-radius:8px;}
+ figcaption{text-align:center;font-size:12px;color:#334155;margin-top:6px;}
+ </style>`;
+ }
+
+
+    async function exportPDF(){
+  try{
+    const data = collectLeftData();
+    const kpiHTML = document.getElementById('panelKPI')?.innerHTML || '';
+    const snaps = await captureSnapshots();
+    const html = buildReportHTML_KEYENCE_PAGED(data, kpiHTML, snaps);
+    const w = window.open('', '_blank');
+    w.document.open(); w.document.write(html); w.document.close();w.document.title = 'Rapport Simulation 3D';
+    const doPrint = ()=>{ setTimeout(()=>{ try{ w.print(); }catch(e){} }, 200); };
+    w.addEventListener('load', ()=>{
+      const imgs = Array.from(w.document.images || []);
+      let pending = 0;
+      function done(){ if(--pending<=0) doPrint(); }
+      for(const img of imgs){ if(!img.complete){ pending++; img.addEventListener('load', done, {once:true}); img.addEventListener('error', done, {once:true}); } }
+      if(pending<=0) doPrint();
+    });
+  }catch(err){ console.error('Export PDF error', err); alert('Export PDF: une erreur est survenue. Voir console.'); }
+}
+
+
+    const btnPDF = document.getElementById('btnExportPDF');
+    if(btnPDF){ btnPDF.addEventListener('click', ()=>{ exportPDF(); }); }
+    init();
+onResize();
+  
+(function(){
+  const btn = document.getElementById('btnToggleRightInline');
+  function syncIcon(){
+    const collapsed = document.body.classList.contains('rp-collapsed');
+    if(!btn) return;
+    if(collapsed){ btn.textContent = '◀'; btn.title = 'Afficher les curseurs'; }
+    else { btn.textContent = '❌'; btn.title = 'Masquer les curseurs'; }
+  }
+  if(btn){
+    btn.addEventListener('click', ()=>{
+      document.body.classList.toggle('rp-collapsed');
+      setTimeout(()=>{ try{ onResize(); }catch(e){} }, 60);
+      syncIcon();
+    });
+    // Also sync on load and when user toggles via any other control (if any)
+    new MutationObserver(syncIcon).observe(document.body, {attributes:true, attributeFilter:['class']});
+    syncIcon();
+  }
+})();
+
+
+(function(){
+  const rev = document.getElementById('btnRevealRight');
+  const inlineBtn = document.getElementById('btnToggleRightInline');
+  function syncReveal(){
+    if(!rev) return;
+    const collapsed = document.body.classList.contains('rp-collapsed');
+    rev.style.display = collapsed ? 'block' : 'none';
+  }
+  if(rev){
+    rev.addEventListener('click', ()=>{
+      document.body.classList.remove('rp-collapsed');
+      setTimeout(()=>{ try{ onResize(); }catch(e){} }, 60);
+    });
+    new MutationObserver(syncReveal).observe(document.body, {attributes:true, attributeFilter:['class']});
+    syncReveal();
+  }
+})();
+
+
+(function(){
+  const rev = document.getElementById('btnRevealRight');
+  function syncReveal(){
+    if(!rev) return;
+    rev.style.display = document.body.classList.contains('rp-collapsed') ? 'block' : 'none';
+  }
+  if(rev){
+    rev.addEventListener('click', ()=>{
+      document.body.classList.remove('rp-collapsed');
+      setTimeout(()=>{ try{ onResize(); }catch(e){} }, 60);
+      syncReveal();
+    });
+    new MutationObserver(syncReveal).observe(document.body, {attributes:true, attributeFilter:['class']});
+    syncReveal();
+  }
+})();
+
+
+(function(){
+  function ensureReveal(){
+    let rev = document.getElementById('btnRevealRight');
+    if(!rev){
+      rev = document.createElement('button');
+      rev.id='btnRevealRight'; rev.title='Afficher les curseurs'; rev.textContent='◀';
+      Object.assign(rev.style, {position:'fixed', top:'50%', transform:'translateY(-50%)', right:'10px', zIndex:'9999', background:'#10b981', color:'#0b1220', border:'1px solid #065f46', borderRadius:'12px', padding:'10px 12px', fontWeight:'900', cursor:'pointer', boxShadow:'0 8px 22px rgba(0,0,0,.45)', display:'none'});
+      document.body.appendChild(rev);
+    }
+    function sync(){ rev.style.display = document.body.classList.contains('rp-collapsed') ? 'block' : 'none'; }
+    rev.onclick = ()=>{ document.body.classList.remove('rp-collapsed'); setTimeout(()=>{ try{ onResize(); }catch(e){} }, 60); sync(); };
+    new MutationObserver(sync).observe(document.body, {attributes:true, attributeFilter:['class']});
+    window.addEventListener('resize', sync);
+    document.addEventListener('readystatechange', sync);
+    sync();
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureReveal); else ensureReveal();
+})();
+
+
+// === Left panel inline toggle & reveal ===
+(function(){
+  const btnL = document.getElementById('btnToggleLeftInline');
+  const revL = document.getElementById('btnRevealLeft');
+  function syncLeft(){
+    const collapsed = document.body.classList.contains('lp-collapsed');
+    if(btnL){ btnL.textContent = collapsed ? '◀' : '❌'; btnL.title = collapsed ? 'Afficher paramètres' : 'Masquer paramètres'; }
+    if(revL){ revL.style.display = collapsed ? 'block' : 'none'; }
+  }
+  if(btnL){ btnL.addEventListener('click', ()=>{ document.body.classList.toggle('lp-collapsed'); setTimeout(()=>{ try{ onResize(); }catch(e){} }, 60); syncLeft(); }); }
+  if(revL){ revL.addEventListener('click', ()=>{ document.body.classList.remove('lp-collapsed'); setTimeout(()=>{ try{ onResize(); }catch(e){} }, 60); syncLeft(); }); }
+  new MutationObserver(syncLeft).observe(document.body, {attributes:true, attributeFilter:['class']});
+  syncLeft();
+})();
+
+
+// === Ensure left reveal button exists and is synced ===
+(function(){
+  function ensureRevealLeft(){
+    let revL = document.getElementById('btnRevealLeft');
+    if(!revL){
+      revL = document.createElement('button');
+      revL.id = 'btnRevealLeft';
+      revL.title = 'Afficher paramètres';
+      revL.textContent = '▶';
+      Object.assign(revL.style, {
+        position:'fixed', top:'50%', transform:'translateY(-50%)', left:'10px', zIndex:'9999',
+        background:'#0ea5e9', color:'#0b1220', border:'1px solid #155e75', borderRadius:'12px',
+        padding:'10px 12px', fontWeight:'900', cursor:'pointer', boxShadow:'0 8px 22px rgba(0,0,0,.45)',
+        display:'none'
+      });
+      document.body.appendChild(revL);
+    }
+    function syncL(){ revL.style.display = document.body.classList.contains('lp-collapsed') ? 'block' : 'none'; }
+    revL.onclick = function(){ document.body.classList.remove('lp-collapsed'); setTimeout(()=>{ try{ onResize(); }catch(e){} }, 60); syncL(); };
+    new MutationObserver(syncL).observe(document.body, {attributes:true, attributeFilter:['class']});
+    window.addEventListener('resize', syncL);
+    document.addEventListener('readystatechange', syncL);
+    syncL();
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureRevealLeft); else ensureRevealLeft();
+})();
+
+
+// === Measure top action bar and align right panel top ===
+(function(){
+  function setTopBarH(){
+    const bar = document.getElementById('topActions');
+    const h = bar ? Math.ceil(bar.getBoundingClientRect().height) : 56;
+    document.documentElement.style.setProperty('--topBarH', h+'px');
+  }
+  window.addEventListener('load', setTopBarH);
+  window.addEventListener('resize', setTopBarH);
+  const ro = (window.ResizeObserver) ? new ResizeObserver(setTopBarH) : null;
+  if(ro){ const bar = document.getElementById('topActions'); if(bar) ro.observe(bar); }
+  setTopBarH();
+})();
+
+function buildReportHTML_KEYENCE_PAGED(data, kpiHTML, snaps){
+  var style = ''+
+    '<style>'+
+    '@page{ size:A4; margin: 12mm; }'+
+    'html,body{background:#ffffff;}'+
+    'body{font-family:Segoe UI,Arial,sans-serif;color:#111111;margin:0;padding:16mm 14mm 14mm 14mm;}'+
+    '.print-header{position:fixed; top:0; left:0; right:0; height:14mm; background:#ffffff; border-bottom:3px solid #e11d2d; z-index:9999;}'+
+    '.brand{position:absolute; top:4mm; left:12mm; display:flex; align-items:center; gap:6mm;}'+
+    '.brand img{height:6mm !important; max-width:30mm; width:auto; display:block; object-fit:contain;}'+
+    'h1{font-size:22px;font-weight:800;margin:0 0 12px;color:#111111;border-bottom:2px solid #e11d2d;padding-bottom:6px;}'+
+    '.section{margin:18px 0;}'+
+    '.section h2{font-size:16px; font-weight:700; color:#1f2937; margin:0 0 8px; border-left:6px solid #e11d2d; padding-left:8px;}'+
+    'dl{margin:8px 0; display:grid; grid-template-columns:180px 1fr; gap:6px 14px;}'+
+    'dt{color:#1f2937; font-weight:700;}'+
+    'dd{margin:0; color:#111111;}'+
+    '.kpi{background:#fafafa;border:1px solid #e5e7eb; border-radius:8px; padding:10px; margin-top:8px;}'+
+    /* Cards for views */+
+    '.view-card{border:1px solid #e5e7eb; border-radius:10px; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.06); padding:8mm 8mm 6mm 8mm; margin:0 0 8mm 0;}'+
+    '.view-card .view-title{ min-height:5mm; margin:0 0 2mm 0; font-weight:700; text-align:center; font-size:12px; color:#1f2937; line-height:1.1; border-bottom:1px solid #e5e7eb; padding-bottom:2mm;}'+
+    '.view-card img{width:100%; height:auto; display:block; border-radius:6px; border:1px solid #e5e7eb;}'+
+    'figcaption{text-align:center; font-size:12px; color:#1f2937; margin-top:6px;}'+
+    '@media print{'+
+      '*{-webkit-print-color-adjust:exact !important; print-color-adjust:exact !important;}'+
+      'body{padding-top:18mm !important; margin:0 !important;}'+
+      '.print-header{display:block !important;}'+
+      ' .imagesPage{ padding-top: 20mm; }'+
+      '.imagesPage{ display:block !important; }'+
+      '.imagesPage figure{ margin:0; }'+
+      '.view-card{ page-break-inside:avoid; break-inside:avoid; margin:0 0 2mm 0; box-shadow:none; }'+
+      '.view-card img{ width:100% !important; height:110mm !important; object-fit:contain !important; }'+
+      '.page-break{ page-break-before:always; }'+
+    '}'+
+    '</style>';
+
+  function esc(s){ return String(s==null?'':s); }
+
+  // Header avec logo
+  var header='';
+  header += '<div class="print-header">';
+  header +=   '<div class="brand">';
+  header +=     '<img src="data:image/png;base64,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" alt="KEYENCE">';
+  header +=   '</div>';
+  header += '</div>';
+
+  var info='';
+  info += '<h1>Rapport Simulation 3D</h1>';
+
+  // Page 1 - Paramètres généraux
+  info += '<div class="section"><h2>Paramètres généraux</h2>'+
+          '<dl>'+
+          '<dt>Convoyeur</dt><dd>L='+esc(data.convoyeur.largeur)+' mm, H='+esc(data.convoyeur.hauteur)+' mm, Type='+esc(data.convoyeur.type)+'</dd>'+
+          '<dt>Pièce max</dt><dd>L='+esc(data.piece.L)+' mm, W='+esc(data.piece.W)+' mm, H='+esc(data.piece.H)+' mm</dd>'+
+          '<dt>Mode</dt><dd>'+esc(data.modeLecture)+'</dd>'+
+          '</dl></div>';
+
+// Page 1 - Configuration Code & Lecteur
+if (data.modeLecture === 'multi' && data.multi && Array.isArray(data.multi.codes)) {
+  // En-tête multi : mode, nombre, gap, modèle lecteur
+  info += '<div class="section"><h2>Configuration Code & Lecteur</h2>'+
+          '<dl>'+
+          '<dt>Mode</dt><dd>multi</dd>'+
+          '<dt>Nombre de codes</dt><dd>'+esc(data.multi.count)+'</dd>'+
+          '<dt>Espacement</dt><dd>'+esc(data.multi.gap)+' mm</dd>'+
+          '<dt>Lecteur</dt><dd>Modèle='+esc(data.code.modele)+'</dd>'+
+          '</dl>';
+
+  // Grille 2 colonnes (cartes "Code #i" côte à côte)
+  info += ''
+    + '<div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">';
+
+  data.multi.codes.forEach(function(c){
+    info += ''
+      + '<div class="kpi" '
+      +     'style="margin:0; page-break-inside:avoid; break-inside:avoid;">'
+      +   '<div style="font-weight:700;margin-bottom:6px;">Code #'+esc(c.idx)+'</div>'
+      +   '<div>Symbologie : '+esc(c.symbologie)+'</div>'
+      +   '<div>Données : '+esc(c.data)+'</div>'
+      +   '<div>Emplacement : '+esc(c.emplacement)+'</div>'
+      +   '<div>Orientation : '+esc(c.orientation)+'°</div>'
+      + '</div>';
+  });
+
+  info += '</div></div>'; // ferme la grid + section
+
+
+} else {
+  // ⬇️ Rendu “simple” existant (inchangé)
+  info += '<div class="section"><h2>Configuration Code & Lecteur</h2>'+
+          '<dl>'+
+          '<dt>Symbologie</dt><dd>'+esc(data.code.symbologie)+'</dd>'+
+          '<dt>Données</dt><dd>'+esc(data.code.data)+'</dd>'+
+          '<dt>Module</dt><dd>'+esc(data.code.module)+' mm</dd>'+
+          '<dt>Largeur max</dt><dd>'+esc(data.code.largeurMax)+' mm</dd>'+
+          '<dt>Emplacement</dt><dd>'+esc(data.code.emplacement)+'</dd>'+
+          '<dt>Orientation</dt><dd>'+esc(data.code.orientation)+'°</dd>'+
+          '<dt>Lecteur</dt><dd>Modèle='+esc(data.code.modele)+'</dd>'+
+          '</dl></div>';
+}
+
+  // Page 1 - Résultats (liste simple, format demandé)
+  var resultsHTML = `
+  <div class="section">
+    <h2>Résultats</h2>
+    <div style="font-size:14px; line-height:1.45;">
+      <div><b>Modèle (sélection)</b> : ${STATE.model}${STATE.selectedModel === "AUTO" ? " (auto)" : ""}</div>
+      <div><b>Proposé</b> : ${STATE.recommendedModel}</div>
+      <div><b>Angle</b> : ${STATE.angle}°</div>
+      <div><b>Distance</b> : ${Math.round(STATE.dAuto)} mm</div>
+      <div><b>FOV @d</b> : ${Math.round(fovAt(STATE.model, STATE.dAuto).H)}×${Math.round(fovAt(STATE.model, STATE.dAuto).V)} mm</div>
+      <div><b>Besoins</b> : ${STATE.Hneed}×${STATE.Vneed} mm</div>
+      <div><b>Résolution @d</b> : ${resAt(STATE.model, STATE.dAuto, STATE.is2D).toFixed(3)} mm</div>
+      <div><b>Module demandé</b> : ${STATE.moduleEff.toFixed(3)} mm</div>
+      <div><b>Fenêtre</b> : [${STATE.dMin ?? "–"} ; ${STATE.dMax ?? "–"}] mm</div>
+      <div><b>Statut</b> : ${
+        (function(){
+          const F = fovAt(STATE.model, STATE.dAuto);
+          const R = resAt(STATE.model, STATE.dAuto, STATE.is2D);
+          const okFOV = (F.H >= STATE.Hneed && F.V >= STATE.Vneed);
+          const okRes = (R <= STATE.moduleEff);
+          return okFOV && okRes ? "OK" : "KO";
+        })()
+      }</div>
+      <div><b>Angles lecteur</b> : Rx=${Math.round(STATE.lecAngX)}° | Ry=${Math.round(STATE.lecAngY)}° | Rz=${Math.round(STATE.lecAngZ)}°</div>
+    </div>
+  </div>
+  `;
+
+  // 👉 Injection au bon endroit (dans info)
+  info += resultsHTML;
+
+  // Pages 2 & 3 - Vues 3D (2 par page)
+  var imgs = Array.isArray(snaps) ? snaps.slice(0, 4) : [];
+  function titleOf(s){
+    var n = (s && s.name) ? String(s.name) : '';
+    n = n.replace(/^\s+|\s+$/g,'');
+    return n ? n : 'Vue';
+  }
+  function fig(s){
+    if(!s) return '';
+    return '<figure><div class="view-card"><div class="view-title">'+titleOf(s)+'</div>' +
+           '<img src="'+esc(s.url)+'" alt="'+esc(s.name)+'">' +
+           '</div></figure>';
+  }
+  if(imgs.length>0){ info += '<div class="imagesPage page-break">'+ fig(imgs[0]) + fig(imgs[1]) + '</div>'; }
+  if(imgs.length>2){ info += '<div class="imagesPage page-break">'+ fig(imgs[2]) + fig(imgs[3]) + '</div>'; }
+
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"/>'+style+'</head><body>'+header+info+'</body></html>';
+}
+</script>
+</body>
+</html>
